@@ -70,6 +70,7 @@ const els = {
   clampLabel: $('#clamp-label') as HTMLOutputElement,
   clampRisk: $('#clamp-risk') as HTMLSpanElement,
   duotone: $('#duotone') as HTMLInputElement,
+  functionBlack: $('#function-black') as HTMLInputElement,
   start: $('#start') as HTMLButtonElement,
   stop: $('#stop') as HTMLButtonElement,
   status: $('#status') as HTMLParagraphElement,
@@ -295,6 +296,7 @@ function buildModuleImage(matrix: QrMatrix): ImageData {
   const source = frame.data;
   const maxDark = (Number(els.clamp.value) / 100) * 255;
   const duotoneOn = els.duotone.checked && els.shape.value === 'square';
+  const keepFunctionBlack = els.functionBlack.checked;
   const quad = mode === 3 ? palettes[index]?.quadrants : undefined;
   const last = Math.max(1, size - 1);
 
@@ -330,14 +332,26 @@ function buildModuleImage(matrix: QrMatrix): ImageData {
         blue = source[offset + 2] ?? 255;
       }
 
+      const isFunctionPattern = keepFunctionBlack && (isFinderBlock(x, y, size) || isTimingModule(x, y, size));
+
       if (matrix.get(x, y)) {
-        const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-        if (luma > maxDark && luma > 0) {
-          const scale = maxDark / luma;
-          red *= scale;
-          green *= scale;
-          blue *= scale;
+        if (isFunctionPattern) {
+          red = 0;
+          green = 0;
+          blue = 0;
+        } else {
+          const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+          if (luma > maxDark && luma > 0) {
+            const scale = maxDark / luma;
+            red *= scale;
+            green *= scale;
+            blue *= scale;
+          }
         }
+      } else if (isFunctionPattern) {
+        red = 255;
+        green = 255;
+        blue = 255;
       } else if (duotoneOn) {
         const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
         if (luma < MIN_LIGHT_LUMA) {
@@ -365,6 +379,19 @@ function buildModuleImage(matrix: QrMatrix): ImageData {
 function isFinderModule(x: number, y: number, size: number): boolean {
   const near = 7;
   return (x < near && y < near) || (x >= size - near && y < near) || (x < near && y >= size - near);
+}
+
+/** Finder plus its one-module separator: an 8×8 corner block. */
+function isFinderBlock(x: number, y: number, size: number): boolean {
+  const near = 8;
+  return (x < near && y < near) || (x >= size - near && y < near) || (x < near && y >= size - near);
+}
+
+/** Timing row 6 and column 6, between the finder separators. */
+function isTimingModule(x: number, y: number, size: number): boolean {
+  const first = 8;
+  const last = size - 9;
+  return (y === 6 && x >= first && x <= last) || (x === 6 && y >= first && y <= last);
 }
 
 function dotMask(matrix: QrMatrix, scale: number): Path2D {
@@ -714,6 +741,10 @@ els.clamp.addEventListener('input', () => {
 });
 
 els.duotone.addEventListener('change', () => {
+  dirty = true;
+});
+
+els.functionBlack.addEventListener('change', () => {
   dirty = true;
 });
 
