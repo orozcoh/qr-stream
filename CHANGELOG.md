@@ -12,7 +12,11 @@
 - `renderQrStream` accepts `art` and gets an independent frame clock;
   `setArtOptions` updates the mapping without restarting the stream.
 - `matrixToArtRGBA` joins `/qr` as the DOM-free renderer for per-module art.
+- `art.settings` + `art.onSettingsChange` make the mapping controlled, so a host
+  can render its own controls in a custom modal with `controls: false`.
 - New typed errors: `ART_LOAD_FAILED`, `ART_DECODE_FAILED`.
+- The package now ships `AGENTS.md` and `skills/qr-stream/SKILL.md` for
+  downstream coding agents.
 
 ## 1.0.0-rc.1 — 2026-11-16
 

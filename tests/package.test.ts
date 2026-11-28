@@ -51,11 +51,13 @@ describe('package metadata', () => {
     expect(pkg.scripts?.['typecheck:react18']).toBeTruthy();
   });
 
-  test('the published files are the built output only', () => {
+  test('the published files are the built output plus agent docs', () => {
     // `files` is the pack allowlist: shipping `src/` or `tests/` would leak
-    // sources and double the tarball.
-    expect(pkg.files).toEqual(['dist']);
+    // sources and double the tarball. The agent guide and skill are deliberate.
+    expect(pkg.files).toEqual(['dist', 'AGENTS.md', 'skills']);
     expect(pkg.files?.some((entry) => /^(src|tests|demo)\b/.test(entry))).toBe(false);
+    expect(existsSync(join(root, 'AGENTS.md'))).toBe(true);
+    expect(existsSync(join(root, 'skills/qr-stream/SKILL.md'))).toBe(true);
   });
 
   test('the core never depends on the QR encoder', () => {
