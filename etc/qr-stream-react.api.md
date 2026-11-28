@@ -132,7 +132,7 @@ export class QrStreamError extends Error {
 }
 
 // @public
-export type QrStreamErrorCode = 'INPUT_TOO_LARGE' | 'WIRE_TOO_LARGE' | 'DECODED_TOO_LARGE' | 'UNSUPPORTED_RUNTIME' | 'INVALID_ARGUMENT' | 'INVALID_QR_VERSION' | 'INVALID_SCALE' | 'PACKET_TOO_LARGE' | 'INVALID_PACKET' | 'INVALID_METADATA' | 'UNSUPPORTED_VERSION' | 'COMPRESSION_FAILED' | 'DECOMPRESSION_FAILED' | 'CRYPTO_FAILED' | 'WRONG_PASSPHRASE' | 'PAYLOAD_CORRUPT' | 'CAMERA_PERMISSION_DENIED' | 'CAMERA_NOT_FOUND' | 'CAMERA_IN_USE' | 'CAMERA_UNAVAILABLE' | 'CAMERA_CONSTRAINTS_FAILED' | 'DECODER_FAILED' | 'RENDER_FAILED';
+export type QrStreamErrorCode = 'INPUT_TOO_LARGE' | 'WIRE_TOO_LARGE' | 'DECODED_TOO_LARGE' | 'UNSUPPORTED_RUNTIME' | 'INVALID_ARGUMENT' | 'INVALID_QR_VERSION' | 'INVALID_SCALE' | 'PACKET_TOO_LARGE' | 'INVALID_PACKET' | 'INVALID_METADATA' | 'UNSUPPORTED_VERSION' | 'COMPRESSION_FAILED' | 'DECOMPRESSION_FAILED' | 'CRYPTO_FAILED' | 'WRONG_PASSPHRASE' | 'PAYLOAD_CORRUPT' | 'CAMERA_PERMISSION_DENIED' | 'CAMERA_NOT_FOUND' | 'CAMERA_IN_USE' | 'CAMERA_UNAVAILABLE' | 'CAMERA_CONSTRAINTS_FAILED' | 'DECODER_FAILED' | 'RENDER_FAILED' | 'ART_LOAD_FAILED' | 'ART_DECODE_FAILED';
 
 // @public (undocumented)
 export interface QrStreamErrorOptions {
@@ -170,9 +170,20 @@ export type QrStreamRecovery = 'retry' | 'retry-passphrase' | 'rescan' | 'change
 // @public (undocumented)
 export function QrStreamSender(input: QrStreamSenderProps): JSX.Element;
 
+// @public
+export interface QrStreamSenderArtOptions {
+    clamp?: number;
+    controls?: boolean;
+    duotone?: boolean;
+    gif?: string | Blob;
+    keepFunctionPatternsBlack?: boolean;
+    maxFrames?: number;
+}
+
 // @public (undocumented)
 export interface QrStreamSenderProps {
     accept?: string;
+    art?: boolean | QrStreamSenderArtOptions;
     // (undocumented)
     className?: string;
     formatError?(error: QrStreamError): string;
@@ -188,6 +199,14 @@ export interface QrStreamStrings {
     accepts: string;
     // (undocumented)
     activeCamera: string;
+    // (undocumented)
+    artClamp: string;
+    // (undocumented)
+    artDuotone: string;
+    // (undocumented)
+    artKeepPatterns: string;
+    // (undocumented)
+    artRisky: string;
     // (undocumented)
     camera: string;
     // (undocumented)
@@ -210,6 +229,11 @@ export interface QrStreamStrings {
     fileTooLarge: string;
     // (undocumented)
     fileTypeRejected: string;
+    // (undocumented)
+    gifHint: string;
+    gifLabel: string;
+    // (undocumented)
+    gifLocked: string;
     // (undocumented)
     optional: string;
     // (undocumented)

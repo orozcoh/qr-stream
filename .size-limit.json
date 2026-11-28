@@ -18,9 +18,15 @@
     "limit": "10 kB"
   },
   {
+    "name": "@orozcoh/qr-stream/gif",
+    "path": "dist/gif.js",
+    "gzip": true,
+    "limit": "8 kB"
+  },
+  {
     "name": "@orozcoh/qr-stream/react",
     "path": "dist/react.js",
     "gzip": true,
-    "limit": "25 kB"
+    "limit": "30 kB"
   }
 ]

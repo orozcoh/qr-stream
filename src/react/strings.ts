@@ -33,6 +33,14 @@ export interface QrStreamStrings {
   fileTypeRejected: string;
   fileTooLarge: string;
   densityOption: string;
+  /** Optional GIF art panel. */
+  gifLabel: string;
+  gifHint: string;
+  gifLocked: string;
+  artClamp: string;
+  artRisky: string;
+  artDuotone: string;
+  artKeepPatterns: string;
   cameraPreview: string;
   cameraUnavailable: string;
   /** Retry action for a camera failure the host can recover from. */
@@ -84,6 +92,13 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   fileTypeRejected: '{name} is not an accepted file type here.',
   fileTooLarge: 'That file is {kb} KB. The limit is {limit} KB.',
   densityOption: '{name} — v{version}',
+  gifLabel: 'GIF art',
+  gifHint: '— stays on this device',
+  gifLocked: 'GIF locked while streaming — {name}',
+  artClamp: 'Dark clamp — {percent}%',
+  artRisky: 'risky',
+  artDuotone: 'Duotone light modules',
+  artKeepPatterns: 'Keep finder & timing patterns black',
   cameraPreview: 'Camera preview',
   cameraUnavailable: 'Camera unavailable',
   tryAgain: 'Try again',
