@@ -113,7 +113,7 @@ export class QrStreamError extends Error {
 }
 
 // @public
-export type QrStreamErrorCode = 'INPUT_TOO_LARGE' | 'WIRE_TOO_LARGE' | 'DECODED_TOO_LARGE' | 'UNSUPPORTED_RUNTIME' | 'INVALID_ARGUMENT' | 'INVALID_QR_VERSION' | 'INVALID_SCALE' | 'PACKET_TOO_LARGE' | 'INVALID_PACKET' | 'INVALID_METADATA' | 'UNSUPPORTED_VERSION' | 'COMPRESSION_FAILED' | 'DECOMPRESSION_FAILED' | 'CRYPTO_FAILED' | 'WRONG_PASSPHRASE' | 'PAYLOAD_CORRUPT' | 'CAMERA_PERMISSION_DENIED' | 'CAMERA_NOT_FOUND' | 'CAMERA_IN_USE' | 'CAMERA_UNAVAILABLE' | 'CAMERA_CONSTRAINTS_FAILED' | 'DECODER_FAILED' | 'RENDER_FAILED';
+export type QrStreamErrorCode = 'INPUT_TOO_LARGE' | 'WIRE_TOO_LARGE' | 'DECODED_TOO_LARGE' | 'UNSUPPORTED_RUNTIME' | 'INVALID_ARGUMENT' | 'INVALID_QR_VERSION' | 'INVALID_SCALE' | 'PACKET_TOO_LARGE' | 'INVALID_PACKET' | 'INVALID_METADATA' | 'UNSUPPORTED_VERSION' | 'COMPRESSION_FAILED' | 'DECOMPRESSION_FAILED' | 'CRYPTO_FAILED' | 'WRONG_PASSPHRASE' | 'PAYLOAD_CORRUPT' | 'CAMERA_PERMISSION_DENIED' | 'CAMERA_NOT_FOUND' | 'CAMERA_IN_USE' | 'CAMERA_UNAVAILABLE' | 'CAMERA_CONSTRAINTS_FAILED' | 'DECODER_FAILED' | 'RENDER_FAILED' | 'ART_LOAD_FAILED' | 'ART_DECODE_FAILED';
 
 // @public (undocumented)
 export interface QrStreamErrorOptions {
@@ -174,6 +174,10 @@ export function readQrStream(options: ReadOptions): Promise<CameraController>;
 
 // @public (undocumented)
 export interface RenderBaseOptions {
+    // Warning: (ae-forgotten-export) The symbol "ArtSource" needs to be exported by the entry point browser.d.ts
+    art?: ArtSource;
+    // Warning: (ae-forgotten-export) The symbol "ArtRasterOptions" needs to be exported by the entry point browser.d.ts
+    artOptions?: ArtRasterOptions;
     // (undocumented)
     canvas: HTMLCanvasElement;
     colors?: RasterOptions;
@@ -189,6 +193,7 @@ export interface RenderController {
     pause(): void;
     // (undocumented)
     play(): void;
+    setArtOptions(options: ArtRasterOptions): void;
     // (undocumented)
     setFps(fps: number): void;
     // (undocumented)

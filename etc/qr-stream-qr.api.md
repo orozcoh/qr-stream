@@ -5,7 +5,50 @@
 ```ts
 
 // @public
+export interface ArtFrame {
+    // (undocumented)
+    data: Uint8ClampedArray;
+}
+
+// @public (undocumented)
+export interface ArtRasterOptions {
+    duotone?: boolean;
+    keepFunctionPatternsBlack?: boolean;
+    maxDarkLuma?: number;
+    quietZone?: number;
+}
+
+// @public
+export interface ArtSource {
+    readonly durationMs: number;
+    // (undocumented)
+    frameAt(index: number): ArtFrame;
+    // (undocumented)
+    readonly frameCount: number;
+    frameIndexAt(elapsedMs: number): number;
+    readonly size: number;
+}
+
+// @public (undocumented)
+export const DEFAULT_MAX_DARK_LUMA = 0.2;
+
+// @public
+export function isFinderBlock(x: number, y: number, size: number): boolean;
+
+// @public (undocumented)
+export function isFunctionPatternModule(x: number, y: number, size: number): boolean;
+
+// @public
+export function isTimingModule(x: number, y: number, size: number): boolean;
+
+// @public
+export function matrixToArtRGBA(matrix: QrMatrix, scale: number, frame: ArtFrame, options?: ArtRasterOptions): RasterImage;
+
+// @public
 export function matrixToRGBA(matrix: QrMatrix, scale: number, options?: number | RasterOptions): RasterImage;
+
+// @public
+export const MIN_LIGHT_LUMA: number;
 
 // @public
 export function packetToMatrix(packet: Uint8Array, version: number): QrMatrix;

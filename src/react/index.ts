@@ -21,7 +21,7 @@ export type { CameraCapabilities, CameraDevice, CameraDiagnostics } from '../bro
 export type { FrameDecoder } from '../browser/decoder.js';
 export { DownloadControl, type DownloadControlProps } from './DownloadControl.js';
 export { ErrorText, type ErrorTextProps } from './ErrorText.js';
-export { QrStreamSender, type QrStreamSenderProps } from './QrStreamSender.js';
+export { QrStreamSender, type QrStreamSenderArtOptions, type QrStreamSenderProps } from './QrStreamSender.js';
 export { QrStreamReceiver, type QrStreamReceiverProps } from './QrStreamReceiver.js';
 export { DEFAULT_QR_STREAM_STRINGS, defaultFormatError, formatQrString, type QrStreamStrings } from './strings.js';
 export { useQrStreamWriter, type UseQrStreamWriterOptions, type UseQrStreamWriterResult } from './useQrStreamWriter.js';

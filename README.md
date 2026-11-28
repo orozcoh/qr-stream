@@ -130,7 +130,8 @@ installed for you, so a project that only encodes ships neither.
 | --- | --- | --- |
 | `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | No |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`. | No canvas |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | No canvas |
+| `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Yes |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`, the optional decoder. | Yes |
 
@@ -153,6 +154,10 @@ A missing capability fails with `UNSUPPORTED_RUNTIME` and recovery
 `upgrade-browser`, never a raw DOM exception. The camera path additionally needs
 a secure context (HTTPS or `localhost`). `BarcodeDetector` is not a supported
 decoder: it returns text, and a packet is binary. See [Decoders](#decoders).
+
+GIF module art additionally requires `ImageDecoder` (Chrome/Edge, Safari 17.4+);
+without it `createGifArt` fails with `UNSUPPORTED_RUNTIME` rather than silently
+falling back to a plain code.
 
 ## Version compatibility
 
@@ -299,6 +304,44 @@ not exposed: the sender is a screen, so a torch adds glare. Use
 `videoRef` is typed as `QrVideoRef`, a plain `{ current: HTMLVideoElement | null }`
 that is assignable to both React 18 and React 19 refs without a cast.
 
+## GIF module art
+
+`QrStreamSender` can paint each module from an animated GIF. The packet stream
+does not change: the receiver has no idea a GIF is involved.
+
+```tsx
+<QrStreamSender art />
+// GIF picker + clamp, duotone, and keep-patterns controls
+
+<QrStreamSender art={{ gif: '/stamp.gif' }} />
+// same, with a default GIF
+
+<QrStreamSender art={{ gif: '/stamp.gif', controls: false, clamp: 0.6, duotone: true }} />
+```
+
+Smooth playback is the only mode: the QR matrix holds for each packet while the
+GIF keeps its own frame clock, so colours move at the GIF's pace instead of the
+stream's. Defaults are clamp 20% (range 10–70), duotone off, and finder/timing
+patterns black. Without a selected GIF the sender streams the normal plain code.
+The picker keeps the GIF on the sender's device; nothing is transmitted.
+
+The low-level path:
+
+```ts
+import { createGifArt } from '@orozcoh/qr-stream/gif';
+import { renderQrStream } from '@orozcoh/qr-stream/browser';
+
+const art = await createGifArt('/stamp.gif', { size: writer.version * 4 + 17 });
+const controller = renderQrStream({ writer, canvas, art });
+controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
+```
+
+`createGifArt` caches up to 240 frames or 32 MB at module resolution. A URL
+source must be reachable and CORS-enabled; a `Blob`/`File` needs no network,
+which is what the picker uses. The dark clamp guarantees contrast; above ~40%
+the page marks it risky, and a camera receiver may start dropping frames.
+`matrixToArtRGBA` is exported from `/qr` for hosts with their own frame source.
+
 ## Errors and recovery
 
 Every branchable failure is a `QrStreamError` with a stable `code` and a
@@ -313,7 +356,8 @@ not the English. `isQrStreamError(value)` narrows an unknown caught value.
 | Camera permission refused | `CAMERA_PERMISSION_DENIED` | `grant-permission` |
 | No camera / camera busy / constraints refused | `CAMERA_NOT_FOUND`, `CAMERA_IN_USE`, `CAMERA_CONSTRAINTS_FAILED` | `change-camera` |
 | Decoder failed to load or read frames | `DECODER_FAILED` | `retry` |
-| Missing `CompressionStream` or Web Crypto | `UNSUPPORTED_RUNTIME` | `upgrade-browser` |
+| GIF art failed to load / decode | `ART_LOAD_FAILED`, `ART_DECODE_FAILED` | `retry`, `change-input` |
+| Missing `CompressionStream`, Web Crypto, or `ImageDecoder` | `UNSUPPORTED_RUNTIME` | `upgrade-browser` |
 | Wrong passphrase | `WRONG_PASSPHRASE` | `retry-passphrase` |
 
 A wrong passphrase is a retry, not a rescan: the reader keeps the assembled

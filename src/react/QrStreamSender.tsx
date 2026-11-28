@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { estimateTransferSeconds, quantizeFps, renderQrStream, type RenderController } from '../browser/render.js';
 import { QrStreamError, RenderError } from '../core/errors.js';
 import { MAX_INPUT_BYTES, PRESETS, type PresetName, type TransferLimits } from '../core/types.js';
+import type { ArtSource } from '../qr/art.js';
 import { ErrorText } from './ErrorText.js';
 import { describeAcceptTypes, matchesAccept } from './file-accept.js';
 import { formatQrString, resolveQrStreamStrings, type QrStreamStrings } from './strings.js';
@@ -9,6 +10,22 @@ import { ensureQrStreamStyles } from './styles.js';
 import { useQrStreamWriter } from './useQrStreamWriter.js';
 
 ensureQrStreamStyles();
+
+/** Options for the optional animated-GIF skin. */
+export interface QrStreamSenderArtOptions {
+  /** A GIF URL or Blob. Omit to show the file picker. */
+  gif?: string | Blob;
+  /** Show the GIF picker and mapping controls. Defaults to true. */
+  controls?: boolean;
+  /** Initial dark-module clamp, 0-1. Defaults to 0.2. */
+  clamp?: number;
+  /** Colour light modules too. Defaults to false. */
+  duotone?: boolean;
+  /** Keep finder and timing patterns black/white. Defaults to true. */
+  keepFunctionPatternsBlack?: boolean;
+  /** Frame cache cap. Defaults to 240, further limited by a 32 MB budget. */
+  maxFrames?: number;
+}
 
 export interface QrStreamSenderProps {
   /** Shown above the code. Default `"qr-stream"`. */
@@ -32,6 +49,31 @@ export interface QrStreamSenderProps {
   strings?: Partial<QrStreamStrings>;
   /** Host translation for writer errors. Defaults to `error.message`. */
   formatError?(error: QrStreamError): string;
+  /**
+   * Enable the GIF module skin. `true` shows the picker and controls; an object
+   * can preselect a GIF and initial mapping. Smooth playback is the only mode.
+   * Without a GIF the sender streams a plain code.
+   */
+  art?: boolean | QrStreamSenderArtOptions;
+}
+
+function gifLabelFor(source: string | Blob | undefined): string {
+  if (source === undefined) return '';
+  if (typeof source === 'string') {
+    const name = source.split('/').pop();
+    return name === undefined || name === '' ? source : name;
+  }
+  const name = (source as File).name;
+  return typeof name === 'string' && name !== '' ? name : 'GIF';
+}
+
+function clampPercent(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 20;
+  return Math.max(10, Math.min(70, Math.round(value * 100)));
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
 }
 
 /** A rejection notice kept as a template so a later translation still applies. */
@@ -54,6 +96,7 @@ export function QrStreamSender({
   className,
   strings,
   formatError,
+  art,
 }: QrStreamSenderProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<RenderController | null>(null);
@@ -61,6 +104,11 @@ export function QrStreamSender({
   const onRunningChangeRef = useRef(onRunningChange);
   onRunningChangeRef.current = onRunningChange;
   const passphraseId = useId();
+
+  const artConfig = art === undefined || art === false ? null : art === true ? {} : art;
+  const artEnabled = artConfig !== null;
+  const showArtControls = artEnabled && (artConfig?.controls ?? true);
+  const initialGif = artConfig?.gif;
 
   const [data, setData] = useState<Uint8Array | null>(null);
   const [filename, setFilename] = useState('payload');
@@ -70,10 +118,45 @@ export function QrStreamSender({
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [localError, setLocalError] = useState<QrStreamError | null>(null);
+  const [gifSource, setGifSource] = useState<string | Blob | null>(initialGif ?? null);
+  const [gifName, setGifName] = useState(() => gifLabelFor(initialGif));
+  const [gifEpoch, setGifEpoch] = useState(0);
+  const [clampPct, setClampPct] = useState(() => clampPercent(artConfig?.clamp));
+  const [duotone, setDuotone] = useState(artConfig?.duotone === true);
+  const [keepPatterns, setKeepPatterns] = useState(artConfig?.keepFunctionPatternsBlack !== false);
+  const [artLoading, setArtLoading] = useState(false);
   // The live controller is created once per writer; a frame-rate change is a
   // controller setting, not a reason to rebuild the stream.
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
+
+  const artOptionsRef = useRef({
+    maxDarkLuma: clampPct / 100,
+    duotone,
+    keepFunctionPatternsBlack: keepPatterns,
+  });
+  artOptionsRef.current = {
+    maxDarkLuma: clampPct / 100,
+    duotone,
+    keepFunctionPatternsBlack: keepPatterns,
+  };
+
+  const artCacheRef = useRef<{ key: string; art: ArtSource } | null>(null);
+  const startEpochRef = useRef(0);
+  const startingRef = useRef(false);
+  const decodeAbortRef = useRef<AbortController | null>(null);
+  const propGifRef = useRef(initialGif);
+
+  // Keep the source in sync when the host changes the `gif` prop, without
+  // treating an inline object/array identity as a change.
+  useEffect(() => {
+    if (propGifRef.current === initialGif) return;
+    propGifRef.current = initialGif;
+    setGifSource(initialGif ?? null);
+    setGifName(gifLabelFor(initialGif));
+    setGifEpoch((value) => value + 1);
+    artCacheRef.current = null;
+  }, [initialGif]);
 
   const text = resolveQrStreamStrings(strings);
 
@@ -90,7 +173,17 @@ export function QrStreamSender({
     ...(limits ? { limits } : {}),
   });
 
+  // A GIF decode is async; the file/passphrase may change while it runs. Never
+  // start a controller with a writer that has since been replaced.
+  const writerRef = useRef(writer);
+  writerRef.current = writer;
+
   const stop = useCallback(() => {
+    startEpochRef.current += 1;
+    decodeAbortRef.current?.abort();
+    decodeAbortRef.current = null;
+    startingRef.current = false;
+    setArtLoading(false);
     controllerRef.current?.stop();
     controllerRef.current = null;
     runningRef.current = false;
@@ -98,35 +191,87 @@ export function QrStreamSender({
     onRunningChangeRef.current?.(false);
   }, []);
 
-  const start = useCallback(() => {
-    if (!writer || !canvasRef.current) return;
+  const start = useCallback(async () => {
+    const canvas = canvasRef.current;
+    if (!writer || !canvas || startingRef.current) return;
+
+    const epoch = startEpochRef.current + 1;
+    startEpochRef.current = epoch;
+    decodeAbortRef.current?.abort();
+    const abort = new AbortController();
+    decodeAbortRef.current = abort;
+    startingRef.current = true;
+    setLocalError(null);
+
     controllerRef.current?.stop();
     controllerRef.current = null;
+    runningRef.current = false;
+    setRunning(false);
 
-    let controller: RenderController;
     try {
-      controller = renderQrStream({
-        writer,
-        canvas: canvasRef.current,
-        fps: fpsRef.current,
-      });
-      controller.play();
-    } catch (cause) {
-      // A failed paint must not leave the UI claiming a stream is running (or
-      // reject an onClick handler the host never awaits).
-      runningRef.current = false;
-      setRunning(false);
-      onRunningChangeRef.current?.(false);
-      setLocalError(new RenderError('The QR display could not start.', { cause, recovery: 'retry' }));
-      return;
-    }
+      let artSource: ArtSource | null = null;
 
-    controllerRef.current = controller;
-    runningRef.current = true;
-    setRunning(true);
-    setLocalError(null);
-    onRunningChangeRef.current?.(true);
-  }, [writer]);
+      if (artEnabled && gifSource !== null) {
+        const size = writer.version * 4 + 17;
+        const cacheKey = `${gifEpoch}:${size}`;
+        const cached = artCacheRef.current;
+
+        if (cached !== null && cached.key === cacheKey) {
+          artSource = cached.art;
+        } else {
+          setArtLoading(true);
+          const { createGifArt } = await import('../browser/gif.js');
+          const created = await createGifArt(gifSource, {
+            size,
+            ...(artConfig?.maxFrames === undefined ? {} : { maxFrames: artConfig.maxFrames }),
+            signal: abort.signal,
+          });
+          if (epoch !== startEpochRef.current || abort.signal.aborted) return;
+          artCacheRef.current = { key: cacheKey, art: created };
+          artSource = created;
+        }
+      }
+
+      if (epoch !== startEpochRef.current || abort.signal.aborted || writerRef.current !== writer) return;
+
+      let controller: RenderController;
+      try {
+        controller = renderQrStream({
+          writer,
+          canvas,
+          fps: fpsRef.current,
+          ...(artSource === null ? {} : { art: artSource, artOptions: artOptionsRef.current }),
+        });
+        controller.play();
+      } catch (cause) {
+        // A failed paint must not leave the UI claiming a stream is running (or
+        // reject an onClick handler the host never awaits).
+        runningRef.current = false;
+        setRunning(false);
+        onRunningChangeRef.current?.(false);
+        setLocalError(new RenderError('The QR display could not start.', { cause, recovery: 'retry' }));
+        return;
+      }
+
+      controllerRef.current = controller;
+      runningRef.current = true;
+      setRunning(true);
+      setLocalError(null);
+      onRunningChangeRef.current?.(true);
+    } catch (cause) {
+      if (!isAbortError(cause)) {
+        setLocalError(
+          cause instanceof QrStreamError
+            ? cause
+            : new RenderError('The GIF could not be prepared.', { cause, recovery: 'retry' }),
+        );
+      }
+    } finally {
+      if (decodeAbortRef.current === abort) decodeAbortRef.current = null;
+      startingRef.current = false;
+      setArtLoading(false);
+    }
+  }, [writer, artEnabled, gifSource, gifEpoch, artConfig?.maxFrames]);
 
   useEffect(() => stop, [stop]);
 
@@ -147,12 +292,38 @@ export function QrStreamSender({
       return;
     }
 
-    start();
+    void start();
   }, [writer, start]);
 
   useEffect(() => {
     controllerRef.current?.setFps(fps);
   }, [fps]);
+
+  // Mapping changes are live; they must not restart the stream.
+  useEffect(() => {
+    controllerRef.current?.setArtOptions(artOptionsRef.current);
+  }, [clampPct, duotone, keepPatterns]);
+
+  const pickGif = (file: File | undefined): void => {
+    if (!file) return;
+    if (file.type !== '' && file.type !== 'image/gif') {
+      setLocalError(new QrStreamError('INVALID_ARGUMENT', 'Choose a GIF file.', { recovery: 'change-input' }));
+      return;
+    }
+
+    // Cancel an in-flight decode; it belongs to the previous GIF.
+    startEpochRef.current += 1;
+    decodeAbortRef.current?.abort();
+    decodeAbortRef.current = null;
+    startingRef.current = false;
+    setArtLoading(false);
+
+    setGifSource(file);
+    setGifName(gifLabelFor(file));
+    setGifEpoch((value) => value + 1);
+    setLocalError(null);
+    artCacheRef.current = null;
+  };
 
   const pickFile = async (file: File | undefined): Promise<void> => {
     if (!file) return;
@@ -219,10 +390,10 @@ export function QrStreamSender({
       <button
         type="button"
         className="qrs__button qrs__button--primary"
-        onClick={running ? stop : start}
-        disabled={writer === null}
+        onClick={running ? stop : () => void start()}
+        disabled={!running && (writer === null || artLoading)}
       >
-        {running ? text.stop : pending ? text.preparing : text.start}
+        {running ? text.stop : pending || artLoading ? text.preparing : text.start}
       </button>
 
       {running ? (
@@ -281,6 +452,54 @@ export function QrStreamSender({
           </div>
         </div>
       )}
+
+      {showArtControls ? (
+        <div className="qrs__art">
+          {running ? (
+            <p className="qrs__meta">
+              {formatQrString(text.gifLocked, { name: gifName === '' ? text.unnamed : gifName })}
+            </p>
+          ) : (
+            <label className="qrs__field">
+              <span className="qrs__label">
+                {text.gifLabel} <span className="qrs__hint">{text.gifHint}</span>
+              </span>
+              <input
+                className="qrs__input"
+                type="file"
+                accept="image/gif"
+                onChange={(event) => pickGif(event.target.files?.[0])}
+              />
+              {gifName === '' ? null : <span className="qrs__hint">{gifName}</span>}
+            </label>
+          )}
+
+          <label className="qrs__field">
+            <span className="qrs__label">
+              {formatQrString(text.artClamp, { percent: clampPct })}
+              {clampPct > 40 ? <span className="qrs__risk"> · {text.artRisky}</span> : null}
+            </span>
+            <input
+              className="qrs__range"
+              type="range"
+              min={10}
+              max={70}
+              value={clampPct}
+              onChange={(event) => setClampPct(Number(event.target.value))}
+            />
+          </label>
+
+          <label className="qrs__check">
+            <input type="checkbox" checked={duotone} onChange={(event) => setDuotone(event.target.checked)} />
+            <span>{text.artDuotone}</span>
+          </label>
+
+          <label className="qrs__check">
+            <input type="checkbox" checked={keepPatterns} onChange={(event) => setKeepPatterns(event.target.checked)} />
+            <span>{text.artKeepPatterns}</span>
+          </label>
+        </div>
+      ) : null}
 
       <ErrorText error={localError ?? error} {...(formatError ? { formatError } : {})} />
       {noticeText ? (

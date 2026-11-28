@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### GIF module art
+
+- `QrStreamSender` accepts `art`: a GIF picker plus live dark-clamp, duotone,
+  and keep-finder/timing controls. Smooth playback only; packets and the wire
+  format are unchanged.
+- New `@orozcoh/qr-stream/gif` entry: `createGifArt` decodes a GIF URL or Blob
+  with the platform `ImageDecoder` and caches module-resolution frames.
+- `renderQrStream` accepts `art` and gets an independent frame clock;
+  `setArtOptions` updates the mapping without restarting the stream.
+- `matrixToArtRGBA` joins `/qr` as the DOM-free renderer for per-module art.
+- New typed errors: `ART_LOAD_FAILED`, `ART_DECODE_FAILED`.
+
 ## 1.0.0-rc.1 — 2026-11-16
 
 **Release candidate; no new features after this point.** This is a pre-release:

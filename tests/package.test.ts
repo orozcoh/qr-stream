@@ -77,6 +77,7 @@ describe('API report', () => {
     '.': 'qr-stream.api.md',
     './browser': 'qr-stream-browser.api.md',
     './qr': 'qr-stream-qr.api.md',
+    './gif': 'qr-stream-gif.api.md',
     './react': 'qr-stream-react.api.md',
     './browser/zxing': 'qr-stream-zxing.api.md',
   };
