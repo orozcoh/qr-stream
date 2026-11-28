@@ -64,6 +64,7 @@ const els = {
   clearGif: $('#clear-gif') as HTMLButtonElement,
   preset: $('#preset') as HTMLSelectElement,
   fps: $('#fps') as HTMLSelectElement,
+  hold: $('#hold') as HTMLSelectElement,
   shape: $('#shape') as HTMLSelectElement,
   clamp: $('#clamp') as HTMLInputElement,
   clampLabel: $('#clamp-label') as HTMLOutputElement,
@@ -91,6 +92,8 @@ let jsonBytes: Uint8Array | null = null;
 let writer: QrStreamWriter | null = null;
 let version = 0;
 let fps = 15;
+let frameHold = 2;
+let holdRemaining = 0;
 let queue: Uint8Array[] = [];
 let iterator: AsyncGenerator<Uint8Array> | null = null;
 let preparing = false;
@@ -455,7 +458,8 @@ function updateStats(): void {
   if (!running) return;
   const index = Math.min(Math.max(activeFrameIndex(), 0), Math.max(0, frames.length - 1));
   const pacing = mode === 1 ? 'packet-paced' : 'GIF-paced';
-  els.stats.textContent = `${painted} packets painted · gif ${index + 1}/${frames.length} · ${pacing}`;
+  const uniquePerSecond = (fps / frameHold).toFixed(1);
+  els.stats.textContent = `${painted} unique packets · ${frameHold}× hold (${uniquePerSecond}/s) · gif ${index + 1}/${frames.length} · ${pacing}`;
 }
 
 async function prepare(): Promise<void> {
@@ -512,7 +516,16 @@ function tick(time: number): void {
 
   while (accumulator >= interval) {
     accumulator -= interval;
-    if (advancePacket()) packetAdvanced = true;
+
+    if (holdRemaining > 0) {
+      holdRemaining -= 1;
+      continue;
+    }
+
+    if (advancePacket()) {
+      packetAdvanced = true;
+      holdRemaining = Math.max(0, frameHold - 1);
+    }
   }
 
   if (mode !== 1 && frames.length > 1) {
@@ -558,6 +571,7 @@ async function start(): Promise<void> {
 
     const requestedFps = Number(els.fps.value) || PRESETS[preset].fps;
     fps = quantizeFps(requestedFps, 60);
+    frameHold = Math.max(1, Math.min(4, Number(els.hold.value) || 1));
 
     note('Building animation…');
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -587,6 +601,7 @@ async function start(): Promise<void> {
     packetGifIndex = -1;
     animIndex = 0;
     animElapsed = 0;
+    holdRemaining = 0;
     painted = 0;
     maskCache = null;
     lastTime = 0;
@@ -601,9 +616,10 @@ async function start(): Promise<void> {
     els.stop.disabled = false;
 
     const moduleSize = version * 4 + 17;
-    const seconds = estimateTransferSeconds(writer.k, fps);
+    const seconds = estimateTransferSeconds(writer.k, fps) * frameHold;
+    const uniquePerSecond = (fps / frameHold).toFixed(1);
     note(
-      `Streaming ${writer.k} source blocks · ${moduleSize}×${moduleSize} modules · ~${seconds}s at ${fps} fps · ${frames.length} GIF frames.`,
+      `Streaming ${writer.k} source blocks · ${moduleSize}×${moduleSize} modules · ~${seconds}s at ${fps} fps with ${frameHold}× hold (${uniquePerSecond} unique/s) · ${frames.length} GIF frames.`,
     );
 
     raf = requestAnimationFrame(tick);
@@ -631,7 +647,7 @@ function stop(): void {
   els.stop.disabled = true;
   els.start.disabled = false;
   els.inputs.disabled = false;
-  els.stats.textContent = `${painted} packets painted · stopped`;
+  els.stats.textContent = `${painted} unique packets · ${frameHold}× hold · stopped`;
   note('Stopped. The canvas is cleared, as in the real sender.');
 }
 
@@ -681,6 +697,12 @@ els.preset.addEventListener('change', () => {
 els.fps.addEventListener('change', () => {
   fps = quantizeFps(Number(els.fps.value) || 12, 60);
   accumulator = 0;
+});
+
+els.hold.addEventListener('change', () => {
+  frameHold = Math.max(1, Math.min(4, Number(els.hold.value) || 1));
+  holdRemaining = 0;
+  dirty = true;
 });
 
 els.shape.addEventListener('change', syncShapeControls);

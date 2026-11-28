@@ -22,11 +22,16 @@ the page builds a synthetic plasma animation, so it renders immediately.
 | 2 | Smooth | The matrix holds; the GIF plays at its own frame durations. |
 | 3 | Palette | Four dominant colours per GIF frame tint the grid as a gradient. |
 
-Toggles: squares vs dots (finder patterns stay solid), dark-module luminance clamp
-(10–70%), and duotone light modules (squares only). Clamping keeps every dark module
-below the threshold a camera binarizer needs; hue survives, brightness does not.
-Above ~40% the page marks the clamp as risky: contrast against white drops and a
+Toggles: squares vs dots (finder patterns stay solid), frame hold (art only), dark-module
+luminance clamp (10–70%), and duotone light modules (squares only). Clamping keeps every
+dark module below the threshold a camera binarizer needs; hue survives, brightness does
+not. Above ~40% the page marks the clamp as risky: contrast against white drops and a
 camera receiver may start dropping frames.
+
+Frame hold repeats each packet for N intervals (default 2). The matrix stops moving while
+the GIF keeps animating, which makes the image much steadier. Duplicates are ignored by the
+receiver, so it is safe, but transfer time scales by N. Hold exists only on this art page;
+normal qr-stream pacing is untouched.
 
 ## Test
 
