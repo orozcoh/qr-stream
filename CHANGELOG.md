@@ -14,6 +14,13 @@
 - `matrixToArtRGBA` joins `/qr` as the DOM-free renderer for per-module art.
 - `art.settings` + `art.onSettingsChange` make the mapping controlled, so a host
   can render its own controls in a custom modal with `controls: false`.
+- Animated art uses `ImageDecoder` where available (Chrome/Edge 94+, Firefox 133+
+  desktop, Safari/iOS 27.3+); elsewhere the first frame is decoded with
+  `createImageBitmap` and shown as static art. If neither exists, the sender
+  reports the error and can still send the plain code.
+- User-uploaded GIFs are validated against a 20 MiB source cap, with Remove GIF,
+  decode status, and static/truncated notes. Mapping controls stay disabled
+  until a GIF is selected.
 - New typed errors: `ART_LOAD_FAILED`, `ART_DECODE_FAILED`.
 - The package now ships `AGENTS.md` and `skills/qr-stream/SKILL.md` for
   downstream coding agents.

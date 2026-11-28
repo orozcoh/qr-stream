@@ -71,9 +71,14 @@ const [settings, setSettings] = useState({
 - `duotone` colours light modules too; `keepFunctionPatternsBlack` anchors the
   finder/timing patterns (default true).
 - The GIF stays on the sender. A URL must be CORS-reachable; a `Blob`/`File`
-  needs no network.
-- Requires `ImageDecoder` (Chrome/Edge, Safari 17.4+). Frames are capped at 240
-  or 32 MB at module resolution.
+  needs no network. A user-uploaded picker (`art` without `gif`) is the primary
+  path; the source is capped at 20 MiB by default.
+- Animated where `ImageDecoder` exists (Chrome/Edge 94+, Firefox 133+ desktop,
+  Safari/iOS 27.3+). Elsewhere the first frame is decoded with
+  `createImageBitmap` and shown as static art. With neither, the sender reports
+  the error and can still send the plain code.
+- Frames are capped at 240 or 32 MB at module resolution; `GifArt` reports
+  `animated` and `truncated` so the UI can explain the result.
 
 For a fully custom sender, compose the low-level pieces:
 

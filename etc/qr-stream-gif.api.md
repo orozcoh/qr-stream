@@ -25,7 +25,12 @@ export interface ArtSource {
 export function createGifArt(source: string | Blob, options: GifArtOptions): Promise<GifArt>;
 
 // @public
+export const DEFAULT_MAX_GIF_BYTES: number;
+
+// @public
 export interface GifArt extends ArtSource {
+    // (undocumented)
+    readonly animated: boolean;
     // (undocumented)
     readonly truncated: boolean;
 }
@@ -33,9 +38,16 @@ export interface GifArt extends ArtSource {
 // @public (undocumented)
 export interface GifArtOptions {
     maxFrames?: number;
+    maxSourceBytes?: number;
     signal?: AbortSignal;
     size: number;
 }
+
+// @public
+export type GifArtSupport = 'animated' | 'static' | 'none';
+
+// @public (undocumented)
+export function gifArtSupport(): GifArtSupport;
 
 // (No @packageDocumentation comment for this package)
 

@@ -162,9 +162,11 @@ A missing capability fails with `UNSUPPORTED_RUNTIME` and recovery
 a secure context (HTTPS or `localhost`). `BarcodeDetector` is not a supported
 decoder: it returns text, and a packet is binary. See [Decoders](#decoders).
 
-GIF module art additionally requires `ImageDecoder` (Chrome/Edge, Safari 17.4+);
-without it `createGifArt` fails with `UNSUPPORTED_RUNTIME` rather than silently
-falling back to a plain code.
+GIF module art animates where `ImageDecoder` exists (Chrome/Edge 94+, Firefox 133+
+desktop, Safari/iOS 27.3+). Everywhere else it falls back to the GIF's first
+frame via `createImageBitmap`, so the upload still produces a static coloured
+code. If neither API exists, the sender uses the plain code; it never fails the
+transfer because of art.
 
 ## Version compatibility
 
@@ -342,6 +344,12 @@ stream's. Defaults are clamp 20% (range 10–70), duotone off, and finder/timing
 patterns black. Without a selected GIF the sender streams the normal plain code.
 The picker keeps the GIF on the sender's device; nothing is transmitted.
 
+For a user-uploaded GIF, `art` without a `gif` source is the intended path. The
+panel validates type and size (20 MiB default, `maxGifBytes` to change), shows
+when a GIF is static or truncated, and offers Remove GIF. On browsers without
+`ImageDecoder` the first frame is shown via `createImageBitmap`; on browsers
+with neither, the sender reports the error and can still send the plain code.
+
 The low-level path:
 
 ```ts
@@ -353,11 +361,12 @@ const controller = renderQrStream({ writer, canvas, art });
 controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
 ```
 
-`createGifArt` caches up to 240 frames or 32 MB at module resolution. A URL
-source must be reachable and CORS-enabled; a `Blob`/`File` needs no network,
-which is what the picker uses. The dark clamp guarantees contrast; above ~40%
-the page marks it risky, and a camera receiver may start dropping frames.
-`matrixToArtRGBA` is exported from `/qr` for hosts with their own frame source.
+`createGifArt` caches up to 240 frames or 32 MB at module resolution and returns
+`animated`/`truncated` alongside the frames. A URL source must be reachable and
+CORS-enabled; a `Blob`/`File` needs no network, which is what the picker uses.
+The dark clamp guarantees contrast; above ~40% the page marks it risky, and a
+camera receiver may start dropping frames. `matrixToArtRGBA` is exported from
+`/qr` for hosts with their own frame source.
 
 ## Errors and recovery
 
@@ -374,7 +383,7 @@ not the English. `isQrStreamError(value)` narrows an unknown caught value.
 | No camera / camera busy / constraints refused | `CAMERA_NOT_FOUND`, `CAMERA_IN_USE`, `CAMERA_CONSTRAINTS_FAILED` | `change-camera` |
 | Decoder failed to load or read frames | `DECODER_FAILED` | `retry` |
 | GIF art failed to load / decode | `ART_LOAD_FAILED`, `ART_DECODE_FAILED` | `retry`, `change-input` |
-| Missing `CompressionStream`, Web Crypto, or `ImageDecoder` | `UNSUPPORTED_RUNTIME` | `upgrade-browser` |
+| Missing `CompressionStream`, Web Crypto, or both GIF decoders | `UNSUPPORTED_RUNTIME` | `upgrade-browser` |
 | Wrong passphrase | `WRONG_PASSPHRASE` | `retry-passphrase` |
 
 A wrong passphrase is a retry, not a rescan: the reader keeps the assembled

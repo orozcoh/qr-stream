@@ -185,6 +185,7 @@ export interface QrStreamSenderArtOptions {
     gif?: string | Blob;
     keepFunctionPatternsBlack?: boolean;
     maxFrames?: number;
+    maxGifBytes?: number;
     onSettingsChange?(settings: QrStreamArtSettings): void;
     settings?: QrStreamArtSettings;
 }
@@ -211,11 +212,19 @@ export interface QrStreamStrings {
     // (undocumented)
     artClamp: string;
     // (undocumented)
+    artDecoding: string;
+    // (undocumented)
     artDuotone: string;
     // (undocumented)
     artKeepPatterns: string;
     // (undocumented)
+    artNeedsGif: string;
+    // (undocumented)
     artRisky: string;
+    // (undocumented)
+    artStatic: string;
+    // (undocumented)
+    artTruncated: string;
     // (undocumented)
     camera: string;
     // (undocumented)
@@ -243,6 +252,10 @@ export interface QrStreamStrings {
     gifLabel: string;
     // (undocumented)
     gifLocked: string;
+    // (undocumented)
+    gifRemove: string;
+    // (undocumented)
+    gifTooLarge: string;
     // (undocumented)
     optional: string;
     // (undocumented)
