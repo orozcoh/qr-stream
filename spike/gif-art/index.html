@@ -203,6 +203,9 @@
       .status[data-error='true'] {
         color: var(--danger);
       }
+      .risk {
+        color: var(--danger);
+      }
       .stats {
         margin: 6px 2px 0;
         font-size: 12px;
@@ -318,8 +321,11 @@
               </select>
             </label>
             <label class="field">
-              <span>Dark clamp · <output id="clamp-label">20%</output></span>
-              <input id="clamp" type="range" min="10" max="40" step="1" value="20" />
+              <span
+                >Dark clamp · <output id="clamp-label">20%</output>
+                <span id="clamp-risk" class="risk" hidden>· risky</span></span
+              >
+              <input id="clamp" type="range" min="10" max="70" step="1" value="20" />
             </label>
           </div>
 
