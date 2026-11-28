@@ -646,3 +646,19 @@ test('an error is an alert that announces without stealing focus from the retry 
   // The alert did not take focus, and tab continues from the field to Unlock.
   expect(await tabOrder(1)).toEqual(['button:Unlock']);
 });
+
+test('controlled art settings are owned by the host', async () => {
+  const user = userEvent.setup({ document });
+  const onSettingsChange = vi.fn();
+  const settings = { clamp: 0.6, duotone: true, keepFunctionPatternsBlack: true };
+
+  const view = await render(createElement(QrStreamSender, { art: { settings, onSettingsChange } }));
+
+  expect(view.textContent).toContain('Dark clamp — 60%');
+  const checkboxes = view.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  expect(checkboxes).toHaveLength(2);
+  expect(checkboxes[0]?.checked).toBe(true);
+
+  await user.click(checkboxes[0] as HTMLInputElement);
+  expect(onSettingsChange).toHaveBeenCalledWith({ ...settings, duotone: false });
+});

@@ -140,6 +140,13 @@ The root entry is DOM-free and runs in Node 20+. Only `/browser/zxing` imports
 [integration guide](docs/integration.md#1-choose-an-entry-point) for choosing
 between the packaged components, the hooks, and the headless controller.
 
+## For agents
+
+The package ships [`AGENTS.md`](AGENTS.md) and a portable skill at
+[`skills/qr-stream/SKILL.md`](skills/qr-stream/SKILL.md). Point a coding agent at
+`node_modules/@orozcoh/qr-stream/AGENTS.md` before asking it to integrate the
+library.
+
 ## Browser support
 
 | Platform | Supported |
@@ -317,6 +324,16 @@ does not change: the receiver has no idea a GIF is involved.
 // same, with a default GIF
 
 <QrStreamSender art={{ gif: '/stamp.gif', controls: false, clamp: 0.6, duotone: true }} />
+
+// Controlled settings for a host-rendered control panel:
+const [settings, setSettings] = useState({
+  clamp: 0.6,
+  duotone: true,
+  keepFunctionPatternsBlack: true,
+});
+<QrStreamSender
+  art={{ gif: '/stamp.gif', controls: false, settings, onSettingsChange: setSettings }}
+/>
 ```
 
 Smooth playback is the only mode: the QR matrix holds for each packet while the

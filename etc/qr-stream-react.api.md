@@ -120,6 +120,13 @@ export class PayloadTooLargeError extends QrStreamError {
 // @public
 export type PresetName = 'fast' | 'balanced' | 'dense' | 'extreme';
 
+// @public
+export interface QrStreamArtSettings {
+    clamp: number;
+    duotone: boolean;
+    keepFunctionPatternsBlack: boolean;
+}
+
 // @public (undocumented)
 export class QrStreamError extends Error {
     constructor(code: QrStreamErrorCode, message: string, options?: QrStreamErrorOptions);
@@ -178,6 +185,8 @@ export interface QrStreamSenderArtOptions {
     gif?: string | Blob;
     keepFunctionPatternsBlack?: boolean;
     maxFrames?: number;
+    onSettingsChange?(settings: QrStreamArtSettings): void;
+    settings?: QrStreamArtSettings;
 }
 
 // @public (undocumented)

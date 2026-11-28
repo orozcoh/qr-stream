@@ -11,18 +11,36 @@ import { useQrStreamWriter } from './useQrStreamWriter.js';
 
 ensureQrStreamStyles();
 
+/** The live mapping from art pixels to QR modules. */
+export interface QrStreamArtSettings {
+  /** Dark-module clamp, 0-1. The UI supports 0.1-0.7. */
+  clamp: number;
+  /** Colour light modules too. */
+  duotone: boolean;
+  /** Keep finder and timing patterns black/white. */
+  keepFunctionPatternsBlack: boolean;
+}
+
 /** Options for the optional animated-GIF skin. */
 export interface QrStreamSenderArtOptions {
   /** A GIF URL or Blob. Omit to show the file picker. */
   gif?: string | Blob;
   /** Show the GIF picker and mapping controls. Defaults to true. */
   controls?: boolean;
-  /** Initial dark-module clamp, 0-1. Defaults to 0.2. */
+  /** Initial dark-module clamp, 0-1. Ignored when `settings` is provided. */
   clamp?: number;
-  /** Colour light modules too. Defaults to false. */
+  /** Initial duotone state. Ignored when `settings` is provided. */
   duotone?: boolean;
-  /** Keep finder and timing patterns black/white. Defaults to true. */
+  /** Initial pattern state. Ignored when `settings` is provided. */
   keepFunctionPatternsBlack?: boolean;
+  /**
+   * Controlled settings for a host that renders its own controls. When set,
+   * the component never keeps its own mapping state; pair it with
+   * `onSettingsChange` and `controls: false`.
+   */
+  settings?: QrStreamArtSettings;
+  /** Called whenever a built-in control changes the mapping. */
+  onSettingsChange?(settings: QrStreamArtSettings): void;
   /** Frame cache cap. Defaults to 240, further limited by a 32 MB budget. */
   maxFrames?: number;
 }
@@ -130,15 +148,36 @@ export function QrStreamSender({
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
 
+  const controlled = artConfig?.settings;
+  const effectiveClampPct = controlled?.clamp === undefined ? clampPct : clampPercent(controlled.clamp);
+  const effectiveDuotone = controlled?.duotone ?? duotone;
+  const effectiveKeepPatterns = controlled?.keepFunctionPatternsBlack ?? keepPatterns;
+  const controlsReadOnly = controlled !== undefined && artConfig?.onSettingsChange === undefined;
+
+  const settings: QrStreamArtSettings = {
+    clamp: effectiveClampPct / 100,
+    duotone: effectiveDuotone,
+    keepFunctionPatternsBlack: effectiveKeepPatterns,
+  };
+
+  const updateSettings = (next: QrStreamArtSettings): void => {
+    if (controlled === undefined) {
+      setClampPct(clampPercent(next.clamp));
+      setDuotone(next.duotone);
+      setKeepPatterns(next.keepFunctionPatternsBlack);
+    }
+    artConfig?.onSettingsChange?.(next);
+  };
+
   const artOptionsRef = useRef({
-    maxDarkLuma: clampPct / 100,
-    duotone,
-    keepFunctionPatternsBlack: keepPatterns,
+    maxDarkLuma: settings.clamp,
+    duotone: settings.duotone,
+    keepFunctionPatternsBlack: settings.keepFunctionPatternsBlack,
   });
   artOptionsRef.current = {
-    maxDarkLuma: clampPct / 100,
-    duotone,
-    keepFunctionPatternsBlack: keepPatterns,
+    maxDarkLuma: settings.clamp,
+    duotone: settings.duotone,
+    keepFunctionPatternsBlack: settings.keepFunctionPatternsBlack,
   };
 
   const artCacheRef = useRef<{ key: string; art: ArtSource } | null>(null);
@@ -302,7 +341,7 @@ export function QrStreamSender({
   // Mapping changes are live; they must not restart the stream.
   useEffect(() => {
     controllerRef.current?.setArtOptions(artOptionsRef.current);
-  }, [clampPct, duotone, keepPatterns]);
+  }, [effectiveClampPct, effectiveDuotone, effectiveKeepPatterns]);
 
   const pickGif = (file: File | undefined): void => {
     if (!file) return;
@@ -476,26 +515,37 @@ export function QrStreamSender({
 
           <label className="qrs__field">
             <span className="qrs__label">
-              {formatQrString(text.artClamp, { percent: clampPct })}
-              {clampPct > 40 ? <span className="qrs__risk"> · {text.artRisky}</span> : null}
+              {formatQrString(text.artClamp, { percent: effectiveClampPct })}
+              {effectiveClampPct > 40 ? <span className="qrs__risk"> · {text.artRisky}</span> : null}
             </span>
             <input
               className="qrs__range"
               type="range"
               min={10}
               max={70}
-              value={clampPct}
-              onChange={(event) => setClampPct(Number(event.target.value))}
+              value={effectiveClampPct}
+              disabled={controlsReadOnly}
+              onChange={(event) => updateSettings({ ...settings, clamp: Number(event.target.value) / 100 })}
             />
           </label>
 
           <label className="qrs__check">
-            <input type="checkbox" checked={duotone} onChange={(event) => setDuotone(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={effectiveDuotone}
+              disabled={controlsReadOnly}
+              onChange={(event) => updateSettings({ ...settings, duotone: event.target.checked })}
+            />
             <span>{text.artDuotone}</span>
           </label>
 
           <label className="qrs__check">
-            <input type="checkbox" checked={keepPatterns} onChange={(event) => setKeepPatterns(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={effectiveKeepPatterns}
+              disabled={controlsReadOnly}
+              onChange={(event) => updateSettings({ ...settings, keepFunctionPatternsBlack: event.target.checked })}
+            />
             <span>{text.artKeepPatterns}</span>
           </label>
         </div>

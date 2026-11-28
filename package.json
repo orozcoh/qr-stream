@@ -45,7 +45,9 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "AGENTS.md",
+    "skills"
   ],
   "scripts": {
     "test": "vitest run",
