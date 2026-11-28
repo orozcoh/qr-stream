@@ -23,8 +23,10 @@ the page builds a synthetic plasma animation, so it renders immediately.
 | 3 | Palette | Four dominant colours per GIF frame tint the grid as a gradient. |
 
 Toggles: squares vs dots (finder patterns stay solid), dark-module luminance clamp
-(10–40%), and duotone light modules (squares only). Clamping keeps every dark module
+(10–70%), and duotone light modules (squares only). Clamping keeps every dark module
 below the threshold a camera binarizer needs; hue survives, brightness does not.
+Above ~40% the page marks the clamp as risky: contrast against white drops and a
+camera receiver may start dropping frames.
 
 ## Test
 

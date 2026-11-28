@@ -67,6 +67,7 @@ const els = {
   shape: $('#shape') as HTMLSelectElement,
   clamp: $('#clamp') as HTMLInputElement,
   clampLabel: $('#clamp-label') as HTMLOutputElement,
+  clampRisk: $('#clamp-risk') as HTMLSpanElement,
   duotone: $('#duotone') as HTMLInputElement,
   start: $('#start') as HTMLButtonElement,
   stop: $('#stop') as HTMLButtonElement,
@@ -686,6 +687,7 @@ els.shape.addEventListener('change', syncShapeControls);
 
 els.clamp.addEventListener('input', () => {
   els.clampLabel.value = `${els.clamp.value}%`;
+  els.clampRisk.hidden = Number(els.clamp.value) <= 40;
   dirty = true;
 });
 
@@ -706,4 +708,5 @@ window.addEventListener('resize', () => {
 setMode(1);
 syncShapeControls();
 els.clampLabel.value = `${els.clamp.value}%`;
+els.clampRisk.hidden = Number(els.clamp.value) <= 40;
 note('Pick a payload (or use the sample), add a GIF, then Start.');
