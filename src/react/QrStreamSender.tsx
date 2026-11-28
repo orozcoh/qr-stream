@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { DEFAULT_MAX_GIF_BYTES } from '../browser/gif-support.js';
+import type { GifArt } from '../browser/gif.js';
 import { estimateTransferSeconds, quantizeFps, renderQrStream, type RenderController } from '../browser/render.js';
 import { QrStreamError, RenderError } from '../core/errors.js';
 import { MAX_INPUT_BYTES, PRESETS, type PresetName, type TransferLimits } from '../core/types.js';
-import type { ArtSource } from '../qr/art.js';
 import { ErrorText } from './ErrorText.js';
 import { describeAcceptTypes, matchesAccept } from './file-accept.js';
 import { formatQrString, resolveQrStreamStrings, type QrStreamStrings } from './strings.js';
@@ -43,6 +44,8 @@ export interface QrStreamSenderArtOptions {
   onSettingsChange?(settings: QrStreamArtSettings): void;
   /** Frame cache cap. Defaults to 240, further limited by a 32 MB budget. */
   maxFrames?: number;
+  /** Reject a GIF larger than this before decoding. Defaults to 20 MiB. */
+  maxGifBytes?: number;
 }
 
 export interface QrStreamSenderProps {
@@ -143,16 +146,27 @@ export function QrStreamSender({
   const [duotone, setDuotone] = useState(artConfig?.duotone === true);
   const [keepPatterns, setKeepPatterns] = useState(artConfig?.keepFunctionPatternsBlack !== false);
   const [artLoading, setArtLoading] = useState(false);
+  const [artInfo, setArtInfo] = useState<{
+    animated: boolean;
+    truncated: boolean;
+    frameCount: number;
+  } | null>(null);
   // The live controller is created once per writer; a frame-rate change is a
   // controller setting, not a reason to rebuild the stream.
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
+
+  const maxGifBytes =
+    typeof artConfig?.maxGifBytes === 'number' && Number.isFinite(artConfig.maxGifBytes) && artConfig.maxGifBytes > 0
+      ? artConfig.maxGifBytes
+      : DEFAULT_MAX_GIF_BYTES;
 
   const controlled = artConfig?.settings;
   const effectiveClampPct = controlled?.clamp === undefined ? clampPct : clampPercent(controlled.clamp);
   const effectiveDuotone = controlled?.duotone ?? duotone;
   const effectiveKeepPatterns = controlled?.keepFunctionPatternsBlack ?? keepPatterns;
   const controlsReadOnly = controlled !== undefined && artConfig?.onSettingsChange === undefined;
+  const mappingDisabled = controlsReadOnly || gifSource === null;
 
   const settings: QrStreamArtSettings = {
     clamp: effectiveClampPct / 100,
@@ -180,7 +194,8 @@ export function QrStreamSender({
     keepFunctionPatternsBlack: settings.keepFunctionPatternsBlack,
   };
 
-  const artCacheRef = useRef<{ key: string; art: ArtSource } | null>(null);
+  const artCacheRef = useRef<{ key: string; art: GifArt } | null>(null);
+  const gifInputRef = useRef<HTMLInputElement | null>(null);
   const startEpochRef = useRef(0);
   const startingRef = useRef(false);
   const decodeAbortRef = useRef<AbortController | null>(null);
@@ -248,7 +263,9 @@ export function QrStreamSender({
     setRunning(false);
 
     try {
-      let artSource: ArtSource | null = null;
+      let artSource: GifArt | null = null;
+
+      if (artEnabled && gifSource === null) setArtInfo(null);
 
       if (artEnabled && gifSource !== null) {
         const size = writer.version * 4 + 17;
@@ -257,17 +274,28 @@ export function QrStreamSender({
 
         if (cached !== null && cached.key === cacheKey) {
           artSource = cached.art;
+          setArtInfo({
+            animated: cached.art.animated,
+            truncated: cached.art.truncated,
+            frameCount: cached.art.frameCount,
+          });
         } else {
           setArtLoading(true);
           const { createGifArt } = await import('../browser/gif.js');
           const created = await createGifArt(gifSource, {
             size,
+            maxSourceBytes: maxGifBytes,
             ...(artConfig?.maxFrames === undefined ? {} : { maxFrames: artConfig.maxFrames }),
             signal: abort.signal,
           });
           if (epoch !== startEpochRef.current || abort.signal.aborted) return;
           artCacheRef.current = { key: cacheKey, art: created };
           artSource = created;
+          setArtInfo({
+            animated: created.animated,
+            truncated: created.truncated,
+            frameCount: created.frameCount,
+          });
         }
       }
 
@@ -310,7 +338,7 @@ export function QrStreamSender({
       startingRef.current = false;
       setArtLoading(false);
     }
-  }, [writer, artEnabled, gifSource, gifEpoch, artConfig?.maxFrames]);
+  }, [writer, artEnabled, gifSource, gifEpoch, artConfig?.maxFrames, maxGifBytes]);
 
   useEffect(() => stop, [stop]);
 
@@ -349,6 +377,19 @@ export function QrStreamSender({
       setLocalError(new QrStreamError('INVALID_ARGUMENT', 'Choose a GIF file.', { recovery: 'change-input' }));
       return;
     }
+    if (file.size > maxGifBytes) {
+      setLocalError(
+        new QrStreamError(
+          'ART_LOAD_FAILED',
+          formatQrString(text.gifTooLarge, {
+            kb: Math.round(file.size / 1024),
+            limit: Math.round(maxGifBytes / 1024),
+          }),
+          { recovery: 'change-input' },
+        ),
+      );
+      return;
+    }
 
     // Cancel an in-flight decode; it belongs to the previous GIF.
     startEpochRef.current += 1;
@@ -360,8 +401,24 @@ export function QrStreamSender({
     setGifSource(file);
     setGifName(gifLabelFor(file));
     setGifEpoch((value) => value + 1);
+    setArtInfo(null);
     setLocalError(null);
     artCacheRef.current = null;
+  };
+
+  const removeGif = (): void => {
+    startEpochRef.current += 1;
+    decodeAbortRef.current?.abort();
+    decodeAbortRef.current = null;
+    startingRef.current = false;
+    setArtLoading(false);
+    setGifSource(null);
+    setGifName('');
+    setGifEpoch((value) => value + 1);
+    setArtInfo(null);
+    artCacheRef.current = null;
+    setLocalError(null);
+    if (gifInputRef.current !== null) gifInputRef.current.value = '';
   };
 
   const pickFile = async (file: File | undefined): Promise<void> => {
@@ -492,26 +549,41 @@ export function QrStreamSender({
         </div>
       )}
 
-      {showArtControls ? (
-        <div className="qrs__art">
+      {showArtControls && (!running || gifSource !== null) ? (
+        <div className="qrs__art" role="group" aria-label={text.gifLabel}>
           {running ? (
             <p className="qrs__meta">
               {formatQrString(text.gifLocked, { name: gifName === '' ? text.unnamed : gifName })}
             </p>
           ) : (
-            <label className="qrs__field">
-              <span className="qrs__label">
-                {text.gifLabel} <span className="qrs__hint">{text.gifHint}</span>
-              </span>
-              <input
-                className="qrs__input"
-                type="file"
-                accept="image/gif"
-                onChange={(event) => pickGif(event.target.files?.[0])}
-              />
-              {gifName === '' ? null : <span className="qrs__hint">{gifName}</span>}
-            </label>
+            <>
+              <label className="qrs__field">
+                <span className="qrs__label">
+                  {text.gifLabel} <span className="qrs__hint">{text.gifHint}</span>
+                </span>
+                <input
+                  ref={gifInputRef}
+                  className="qrs__input"
+                  type="file"
+                  accept="image/gif"
+                  onChange={(event) => pickGif(event.target.files?.[0])}
+                />
+                {gifName === '' ? null : <span className="qrs__hint">{gifName}</span>}
+              </label>
+              {gifSource === null ? null : (
+                <button type="button" className="qrs__button qrs__button--ghost qrs__art-remove" onClick={removeGif}>
+                  {text.gifRemove}
+                </button>
+              )}
+            </>
           )}
+
+          {artLoading ? <p className="qrs__meta">{text.artDecoding}</p> : null}
+          {artInfo?.truncated ? (
+            <p className="qrs__meta">{formatQrString(text.artTruncated, { frames: artInfo.frameCount })}</p>
+          ) : null}
+          {artInfo !== null && !artInfo.animated ? <p className="qrs__meta">{text.artStatic}</p> : null}
+          {gifSource === null ? <p className="qrs__hint">{text.artNeedsGif}</p> : null}
 
           <label className="qrs__field">
             <span className="qrs__label">
@@ -524,7 +596,7 @@ export function QrStreamSender({
               min={10}
               max={70}
               value={effectiveClampPct}
-              disabled={controlsReadOnly}
+              disabled={mappingDisabled}
               onChange={(event) => updateSettings({ ...settings, clamp: Number(event.target.value) / 100 })}
             />
           </label>
@@ -533,7 +605,7 @@ export function QrStreamSender({
             <input
               type="checkbox"
               checked={effectiveDuotone}
-              disabled={controlsReadOnly}
+              disabled={mappingDisabled}
               onChange={(event) => updateSettings({ ...settings, duotone: event.target.checked })}
             />
             <span>{text.artDuotone}</span>
@@ -543,7 +615,7 @@ export function QrStreamSender({
             <input
               type="checkbox"
               checked={effectiveKeepPatterns}
-              disabled={controlsReadOnly}
+              disabled={mappingDisabled}
               onChange={(event) => updateSettings({ ...settings, keepFunctionPatternsBlack: event.target.checked })}
             />
             <span>{text.artKeepPatterns}</span>

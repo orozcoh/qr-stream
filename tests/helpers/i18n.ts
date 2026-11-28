@@ -43,6 +43,7 @@ export const SSR_SENDER_ART_KEYS = [
   'artRisky',
   'artDuotone',
   'artKeepPatterns',
+  'artNeedsGif',
 ] as const satisfies readonly (keyof QrStreamStrings)[];
 
 /** Keys whose sentinel value must be visible in the default SSR sender. */
@@ -84,6 +85,11 @@ export const STATE_KEYS = [
   'speed',
   'stopToChange',
   'gifLocked',
+  'gifRemove',
+  'gifTooLarge',
+  'artDecoding',
+  'artStatic',
+  'artTruncated',
   'passphraseInput',
   'fileTypeRejected',
   'fileTooLarge',

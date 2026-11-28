@@ -91,8 +91,14 @@ const [settings, setSettings] = useState({
 ```
 
 Smooth playback only, squares only, no frame hold. The GIF never leaves the
-sender. A URL needs CORS; a `Blob`/`File` is local. `ImageDecoder` is required
-(Chrome/Edge, Safari 17.4+); frames are capped at 240 or 32 MB.
+sender. A URL needs CORS; a `Blob`/`File` is local; a user-uploaded picker (`art`
+without `gif`) is the primary path. Sources are capped at 20 MiB by default.
+
+Animated art needs `ImageDecoder` (Chrome/Edge 94+, Firefox 133+ desktop,
+Safari/iOS 27.3+). Without it, the first frame is decoded with
+`createImageBitmap` and shown as static art. Without either, the sender reports
+the error and can still send the plain code. Frames are capped at 240 or 32 MB;
+`GifArt.animated` and `.truncated` describe the result.
 
 Low-level:
 

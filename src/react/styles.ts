@@ -157,6 +157,13 @@ const CSS = `
   text-align: left;
 }
 
+:where(.qrs__art-remove) {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
 :where(.qrs__check) {
   display: flex;
   gap: 9px;

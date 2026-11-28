@@ -16,6 +16,7 @@ tests/fixtures/v0.2/types.ts
 tests/fixtures/v0.2/writer.ts
 tests/fixtures/v0.2/golden.json
 pnpm-lock.yaml
+tests/e2e/fixtures/*.gif
 docs/
 *.md
 LICENSE

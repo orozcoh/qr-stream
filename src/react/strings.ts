@@ -37,6 +37,12 @@ export interface QrStreamStrings {
   gifLabel: string;
   gifHint: string;
   gifLocked: string;
+  gifRemove: string;
+  gifTooLarge: string;
+  artNeedsGif: string;
+  artDecoding: string;
+  artStatic: string;
+  artTruncated: string;
   artClamp: string;
   artRisky: string;
   artDuotone: string;
@@ -95,6 +101,12 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   gifLabel: 'GIF art',
   gifHint: '— stays on this device',
   gifLocked: 'GIF locked while streaming — {name}',
+  gifRemove: 'Remove GIF',
+  gifTooLarge: 'That GIF is {kb} KB. The limit is {limit} KB.',
+  artNeedsGif: 'Choose a GIF to enable these controls.',
+  artDecoding: 'Decoding GIF…',
+  artStatic: 'Static preview — animated GIF art needs a newer browser.',
+  artTruncated: 'Using the first {frames} frames.',
   artClamp: 'Dark clamp — {percent}%',
   artRisky: 'risky',
   artDuotone: 'Duotone light modules',

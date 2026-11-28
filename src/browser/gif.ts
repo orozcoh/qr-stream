@@ -1,15 +1,18 @@
 import { QrStreamError } from '../core/errors.js';
 import type { ArtFrame, ArtSource } from '../qr/art.js';
+import { DEFAULT_MAX_GIF_BYTES } from './gif-support.js';
 
 /**
- * A decoded animated GIF, downscaled to one pixel per QR module.
+ * A decoded GIF, downscaled to one pixel per QR module.
  *
  * Frames are cached at module resolution, so painting one is a single
- * `putImageData`. The source loops forever; `truncated` says whether the
- * decoder stopped at the frame or memory cap.
+ * `putImageData`. `animated` is false when only the first frame could be
+ * decoded via `createImageBitmap`; `truncated` says whether the frame or
+ * memory cap stopped the decoder early.
  */
 export interface GifArt extends ArtSource {
   readonly truncated: boolean;
+  readonly animated: boolean;
 }
 
 export interface GifArtOptions {
@@ -17,6 +20,8 @@ export interface GifArtOptions {
   size: number;
   /** Frames to keep. Defaults to 240, further capped by a 32 MB cache budget. */
   maxFrames?: number;
+  /** Reject a source larger than this before decoding. Defaults to 20 MiB. */
+  maxSourceBytes?: number;
   /** Cancel a URL fetch or an in-progress decode. */
   signal?: AbortSignal;
 }
@@ -49,6 +54,8 @@ interface ImageDecoderInstance {
 
 type ImageDecoderCtor = new (init: { data: Uint8Array; type: string }) => ImageDecoderInstance;
 
+type CreateImageBitmapLike = (source: Blob) => Promise<ImageBitmap>;
+
 const DEFAULT_MAX_FRAMES = 240;
 const MAX_CACHED_BYTES = 32 * 1024 * 1024;
 const DEFAULT_FRAME_MS = 100;
@@ -68,6 +75,14 @@ function validateMaxFrames(value: number | undefined): number {
   if (value === undefined) return DEFAULT_MAX_FRAMES;
   if (!Number.isInteger(value) || value < 1) {
     throw invalid(`maxFrames must be a positive integer, got ${value}`);
+  }
+  return value;
+}
+
+function validateMaxSourceBytes(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_MAX_GIF_BYTES;
+  if (!Number.isInteger(value) || value < 1) {
+    throw invalid(`maxSourceBytes must be a positive integer, got ${value}`);
   }
   return value;
 }
@@ -114,31 +129,90 @@ function frameDuration(duration: number | null): number {
   return Math.max(MIN_FRAME_MS, duration / 1000);
 }
 
-/**
- * Decode an animated GIF into module-resolution frames.
- *
- * Uses the platform `ImageDecoder` (Chrome/Edge, Safari 17.4+), so the package
- * gains no dependency and no wasm. The GIF is centre-cropped to a square and
- * flattened onto white before sampling, so transparent regions read as light
- * modules rather than black holes.
- */
-export async function createGifArt(source: string | Blob, options: GifArtOptions): Promise<GifArt> {
-  const { size, signal } = options;
-  validateSize(size);
-  const maxFrames = validateMaxFrames(options.maxFrames);
+function canvasContext(size: number): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (context === null) throw new QrStreamError('RENDER_FAILED', 'canvas 2d context unavailable');
+  return context;
+}
 
-  const Ctor = (globalThis as { ImageDecoder?: ImageDecoderCtor }).ImageDecoder;
-  if (Ctor === undefined) {
-    throw new QrStreamError(
-      'UNSUPPORTED_RUNTIME',
-      'GIF art requires the ImageDecoder API; use Chrome, Edge, or Safari 17.4+.',
-      { recovery: 'upgrade-browser' },
-    );
+function drawSquare(
+  context: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  width: number,
+  height: number,
+  size: number,
+): void {
+  const side = Math.min(width, height);
+  const sx = (width - side) / 2;
+  const sy = (height - side) / 2;
+
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, size, size);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(source, sx, sy, side, side, 0, 0, size, size);
+}
+
+function singleFrameArt(size: number, frame: GifFrame, animated: boolean, truncated: boolean): GifArt {
+  return {
+    size,
+    frameCount: 1,
+    durationMs: frame.durationMs,
+    truncated,
+    animated,
+    frameIndexAt: () => 0,
+    frameAt(index: number): ArtFrame {
+      if (index !== 0) throw invalid(`frame index ${index} is out of range`);
+      return frame;
+    },
+  };
+}
+
+/**
+ * Last-resort path for browsers without `ImageDecoder`: decode the default
+ * (first) image with `createImageBitmap`. The art is static, but the upload
+ * still works instead of failing the sender.
+ */
+async function decodeStaticFrame(blob: Blob, size: number, signal: AbortSignal | undefined): Promise<GifArt> {
+  const createBitmap = (globalThis as { createImageBitmap?: CreateImageBitmapLike }).createImageBitmap;
+  if (typeof createBitmap !== 'function') {
+    throw new QrStreamError('UNSUPPORTED_RUNTIME', 'GIF art needs ImageDecoder or createImageBitmap in this browser.', {
+      recovery: 'upgrade-browser',
+    });
   }
 
-  const blob = await loadSource(source, signal);
-  throwIfAborted(signal);
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createBitmap(blob);
+  } catch (cause) {
+    if (isAbortError(cause)) throw cause;
+    throw new QrStreamError('ART_DECODE_FAILED', 'The GIF could not be decoded.', {
+      cause,
+      recovery: 'change-input',
+    });
+  }
 
+  try {
+    throwIfAborted(signal);
+    const context = canvasContext(size);
+    drawSquare(context, bitmap, bitmap.width, bitmap.height, size);
+    const data = context.getImageData(0, 0, size, size).data;
+    return singleFrameArt(size, { data, durationMs: DEFAULT_FRAME_MS }, false, false);
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function decodeAnimated(
+  blob: Blob,
+  size: number,
+  Ctor: ImageDecoderCtor,
+  maxFrames: number,
+  signal: AbortSignal | undefined,
+): Promise<GifArt> {
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await blob.arrayBuffer());
@@ -163,12 +237,7 @@ export async function createGifArt(source: string | Blob, options: GifArtOptions
     const budgetFrames = Math.max(1, Math.floor(MAX_CACHED_BYTES / bytesPerFrame));
     const count = Math.max(1, Math.min(total, maxFrames, budgetFrames));
 
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (context === null) throw new QrStreamError('RENDER_FAILED', 'canvas 2d context unavailable');
-
+    const context = canvasContext(size);
     const frames: GifFrame[] = [];
 
     for (let index = 0; index < count; index += 1) {
@@ -176,23 +245,15 @@ export async function createGifArt(source: string | Blob, options: GifArtOptions
 
       const { image } = await decoder.decode({ frameIndex: index });
 
-      const width = image.displayWidth;
-      const height = image.displayHeight;
-      const side = Math.min(width, height);
-      const sx = (width - side) / 2;
-      const sy = (height - side) / 2;
-
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, size, size);
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(image as unknown as CanvasImageSource, sx, sy, side, side, 0, 0, size, size);
-
-      frames.push({
-        data: context.getImageData(0, 0, size, size).data,
-        durationMs: frameDuration(image.duration),
-      });
-      image.close();
+      try {
+        drawSquare(context, image as unknown as CanvasImageSource, image.displayWidth, image.displayHeight, size);
+        frames.push({
+          data: context.getImageData(0, 0, size, size).data,
+          durationMs: frameDuration(image.duration),
+        });
+      } finally {
+        image.close();
+      }
     }
 
     const ends: number[] = [];
@@ -209,6 +270,7 @@ export async function createGifArt(source: string | Blob, options: GifArtOptions
       frameCount: frames.length,
       durationMs,
       truncated: total > count,
+      animated: true,
       frameIndexAt(elapsedMs: number): number {
         if (durationMs <= 0 || !Number.isFinite(elapsedMs)) return 0;
         const at = ((elapsedMs % durationMs) + durationMs) % durationMs;
@@ -237,4 +299,45 @@ export async function createGifArt(source: string | Blob, options: GifArtOptions
   } finally {
     decoder.close();
   }
+}
+
+/**
+ * Decode a GIF into module-resolution art.
+ *
+ * `ImageDecoder` gives all frames (Chrome/Edge 94+, Firefox 133+ desktop,
+ * Safari 27.3+). Anywhere else — or if that decoder fails — the first frame is
+ * decoded with `createImageBitmap`, so the upload still produces a static
+ * coloured code instead of failing the sender. The GIF is centre-cropped to a
+ * square and flattened onto white, so transparency reads as light modules.
+ */
+export async function createGifArt(source: string | Blob, options: GifArtOptions): Promise<GifArt> {
+  const { size, signal } = options;
+  validateSize(size);
+  const maxFrames = validateMaxFrames(options.maxFrames);
+  const maxSourceBytes = validateMaxSourceBytes(options.maxSourceBytes);
+
+  const blob = await loadSource(source, signal);
+  throwIfAborted(signal);
+
+  if (blob.size > maxSourceBytes) {
+    const sourceMb = (blob.size / (1024 * 1024)).toFixed(1);
+    const limitMb = Math.round(maxSourceBytes / (1024 * 1024));
+    throw new QrStreamError('ART_LOAD_FAILED', `The GIF is ${sourceMb} MB; the limit is ${limitMb} MB.`, {
+      recovery: 'change-input',
+      details: { bytes: blob.size, maxBytes: maxSourceBytes },
+    });
+  }
+
+  const Ctor = (globalThis as { ImageDecoder?: ImageDecoderCtor }).ImageDecoder;
+
+  if (Ctor !== undefined) {
+    try {
+      return await decodeAnimated(blob, size, Ctor, maxFrames, signal);
+    } catch (cause) {
+      if (isAbortError(cause)) throw cause;
+      // Fall through to the static first frame. A corrupt GIF fails there too.
+    }
+  }
+
+  return decodeStaticFrame(blob, size, signal);
 }

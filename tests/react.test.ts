@@ -283,6 +283,12 @@ describe('strings', () => {
     { key: 'fileTooLarge', values: { kb: 4096, limit: 1024 }, expected: 'That file is 4096 KB. The limit is 1024 KB.' },
     { key: 'densityOption', values: { name: 'fast', version: 20 }, expected: 'fast — v20' },
     { key: 'artClamp', values: { percent: 60 }, expected: 'Dark clamp — 60%' },
+    { key: 'artTruncated', values: { frames: 120 }, expected: 'Using the first 120 frames.' },
+    {
+      key: 'gifTooLarge',
+      values: { kb: 2048, limit: 1024 },
+      expected: 'That GIF is 2048 KB. The limit is 1024 KB.',
+    },
     {
       key: 'gifLocked',
       values: { name: 'stamp.gif' },
