@@ -7,6 +7,7 @@ camera reads them and rebuilds the file.
 This is a library plus a demo PWA. The codec is DOM-free and runs in Node, so
 the reliability claims below are proven by tests rather than by hoping.
 
+- [How it works](#how-it-works)
 - [Why it works](#why-it-works)
 - [30-second sender](#30-second-sender)
 - [Install the demo](#install-the-demo)
@@ -31,6 +32,146 @@ the reliability claims below are proven by tests rather than by hoping.
 - [Contributing](CONTRIBUTING.md)
 - [Support](SUPPORT.md)
 - [Release guide](docs/release.md)
+
+## How it works
+
+### The short version
+
+A file is a message cut into equal-sized blocks. Each QR frame carries one block,
+or a mixed block made by XORing several blocks together. The receiver photographs
+whatever frames it can, in any order; once it has enough independent pieces, it
+solves the original blocks, unpacks the file, and verifies it.
+
+A useful analogy is a puzzle. The sender does not insist on a particular piece;
+it shuffles numbered pieces and sometimes hands you a piece that is a blend of
+several others. Missing a frame is not a failure, it is an erasure. Enough
+independent pieces reconstruct the picture.
+
+This is a one-way optical link: screen to camera. There is no network protocol,
+no pairing, and no back channel. The sender loops until a human stops it.
+
+### What a normal QR scanner sees
+
+Each frame is a standard QR code (ISO/IEC 18004, byte mode, ECC L), but its payload
+is a custom binary packet, not a URL or text:
+
+```text
+"QS" | version | flags | sessionId | symbolIdx | K | blockSize | payloadLen | payload | CRC-32
+```
+
+A normal phone scanner may detect the code and then show nothing useful, show
+garbled text, or offer no action. `BarcodeDetector` is not enough: it exposes only
+`rawValue` as a string, and a binary packet is not valid UTF-8. This repository
+measured it finding a frame and returning an empty string. A decoder that returns
+raw bytes, such as ZXing, can extract the packet.
+
+One packet is one symbol, not the file. The first frames carry the source blocks
+(block 0 carries the metadata), but the rest of the payload is spread across later
+frames. The receiver needs roughly **1.75 × K** independent symbols, in any order,
+before it can finish. A scanner that expects one QR code to contain the whole
+payload cannot do it.
+
+### Can I write my own receiver?
+
+Yes. The wire format is documented in [`docs/wire-format.md`](docs/wire-format.md);
+the app is a reference implementation, not a gatekeeper. A compatible receiver
+needs:
+
+1. a QR decoder that returns raw bytes (ZXing, zxing-cpp, ...);
+2. the packet parser and CRC-32 validation;
+3. a session lock and deduplication by `symbolIdx`;
+4. the fountain decoder — systematic LT symbols, uniform degree `1..K`, subsets
+   derived from `splitmix32(sessionId ^ symbolIdx)`; peeling, then Gaussian
+   elimination over GF(2) when peeling stalls;
+5. reassembly, metadata parsing, gzip, optional AES-GCM, and SHA-256 verification.
+
+The PRNG and degree distribution must match exactly; the crypto is standard. Or
+depend on `@orozcoh/qr-stream` and get the reader for free. A different sender also
+works if it emits the same wire format.
+
+### The file's journey
+
+Sender:
+
+```text
+file bytes
+  → gzip (only if it shrinks the payload)
+  → AES-256-GCM (only when a passphrase is given)
+  → varint(metaLen) ‖ metadata ‖ wire bytes
+  → K equal blocks of blockSize
+  → systematic LT symbols: 0..K−1 raw, K.. XOR combinations
+  → packet: header ‖ payload ‖ CRC-32
+  → QR byte mode, fixed version, ECC L
+  → screen at the preset's fps
+```
+
+Receiver:
+
+```text
+camera frames
+  → ZXing raw bytes
+  → packet parse + CRC gate (bad frames become erasures)
+  → session lock + dedupe
+  → fountain decode (peeling / GF(2) elimination)
+  → assemble K blocks
+  → metadata + wire bytes
+  → AES-GCM decrypt (wrong passphrase is a retry, not a rescan)
+  → gunzip
+  → SHA-256 + plainLen check
+  → file
+```
+
+The metadata lives inside block 0, so it costs no extra frames. It contains the
+filename, original and compressed lengths, SHA-256, and — when encrypted — the
+PBKDF2 salt, AES-GCM nonce, and iteration count.
+
+### The technical stack
+
+| Layer | What is used |
+| --- | --- |
+| Optical transport | Screen → camera; no network, pairing, NFC, or Bluetooth |
+| QR code | ISO/IEC 18004 byte mode; `qrcode-generator`; versions 20–40; ECC L; one fixed version per stream |
+| Framing | 16-byte header (`QS` magic, session, symbol index, K, block size); CRC-32 (IEEE 802.3) per frame |
+| Fountain code | Systematic Luby Transform; `splitmix32`; degree uniform over `1..K`; GF(2) peeling + Gaussian elimination; ~1.75× overhead |
+| Compression | gzip / DEFLATE through `CompressionStream` and `DecompressionStream`; only when smaller |
+| Encryption | AES-256-GCM; the compressed payload is encrypted once, not per block |
+| Key derivation | PBKDF2-HMAC-SHA-256, 600,000 iterations, 16-byte salt |
+| Nonce and tag | 12-byte GCM nonce, 16-byte tag; the metadata block is authenticated as AAD |
+| Integrity | SHA-256 of the original bytes plus the `plainLen` check |
+| Decoder | `zxing-wasm` (optional peer); raw bytes only; `BarcodeDetector` is unsuitable |
+| Runtime | PWA + service worker, HTTPS camera, Web Crypto, `CompressionStream`; React 18/19 for the components |
+| Optional GIF art | WebCodecs `ImageDecoder`; `createImageBitmap` static fallback; per-module RGBA with a luminance clamp |
+
+The exact packet layout, metadata fields, and receiver bounds are in
+[`docs/wire-format.md`](docs/wire-format.md). Presets and capacities are in
+[Presets](#presets); the transfer budgets are in [Limits](#limits).
+
+### Encryption and integrity
+
+```text
+key = PBKDF2-SHA-256(passphrase.normalize('NFKC').trim(), salt, 600000) → AES-256-GCM
+```
+
+The metadata block is GCM additional authenticated data, so changing the filename,
+lengths, hash, salt, or nonce fails decryption instead of silently changing what
+the receiver displays or saves. The whole compressed payload is encrypted once,
+because a repair symbol is the XOR of several ciphertext blocks; per-block nonces
+would make fountain decoding depend on decryption and deadlock. Decryption happens
+after the fountain has reassembled the ciphertext. A wrong passphrase is reported
+as a wrong key and can be retried without rescanning; SHA-256 is the final
+correctness gate.
+
+Encryption protects against a bystander recording the screen. It does not protect
+against a weak spoken passphrase (a three-word phrase is crackable offline), does
+not authenticate the sender, and has no forward secrecy. The full threat model is
+in [`docs/threat-model.md`](docs/threat-model.md).
+
+### What this is not
+
+- Not a network protocol: there is no connection, handshake, or back channel.
+- Not DRM: the wire format is open; anyone can implement a compatible receiver.
+- Not a backup tool: one file per transfer, no resume, no history, no chat.
+- Not confidential without a passphrase; a screen is visible to anyone in the room.
 
 ## Why it works
 
