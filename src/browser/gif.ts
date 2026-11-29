@@ -329,6 +329,7 @@ export async function createGifArt(source: string | Blob, options: GifArtOptions
   }
 
   const Ctor = (globalThis as { ImageDecoder?: ImageDecoderCtor }).ImageDecoder;
+  let animatedError: unknown = null;
 
   if (Ctor !== undefined) {
     try {
@@ -336,8 +337,22 @@ export async function createGifArt(source: string | Blob, options: GifArtOptions
     } catch (cause) {
       if (isAbortError(cause)) throw cause;
       // Fall through to the static first frame. A corrupt GIF fails there too.
+      animatedError = cause;
     }
   }
 
-  return decodeStaticFrame(blob, size, signal);
+  try {
+    return await decodeStaticFrame(blob, size, signal);
+  } catch (cause) {
+    if (isAbortError(cause)) throw cause;
+    if (animatedError !== null) {
+      // The animated path already had the better diagnosis; the static fallback
+      // is only a contingency.
+      throw new QrStreamError('ART_DECODE_FAILED', 'The GIF could not be decoded.', {
+        cause: animatedError,
+        recovery: 'change-input',
+      });
+    }
+    throw cause;
+  }
 }
