@@ -149,6 +149,41 @@ const CSS = `
   accent-color: var(--qrs-accent);
 }
 
+:where(.qrs__art) {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--qrs-width);
+  text-align: left;
+}
+
+:where(.qrs__art-remove) {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+:where(.qrs__check) {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--qrs-muted);
+  cursor: pointer;
+}
+
+:where(.qrs__check input) {
+  margin-top: 2px;
+  accent-color: var(--qrs-accent);
+}
+
+:where(.qrs__risk) {
+  color: var(--qrs-danger);
+  font-weight: 600;
+}
+
 :where(.qrs__button) {
   min-height: 48px;
   min-width: 44px;

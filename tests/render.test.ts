@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { estimateTransferSeconds, quantizeFps, renderQrStream, type RenderOptions } from '../src/browser/render';
 import { QrStreamError } from '../src/core/errors';
 import { createQrStreamWriter } from '../src/core/writer';
+import type { ArtSource } from '../src/qr/art';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -210,6 +211,78 @@ describe('renderQrStream writer mode', () => {
     const { canvas } = installRenderMocks();
 
     const error = catchError(() => renderQrStream({ canvas, fps: 5 } as unknown as RenderOptions));
+
+    expect(error).toBeInstanceOf(QrStreamError);
+    expect((error as QrStreamError).code).toBe('INVALID_ARGUMENT');
+  });
+});
+
+describe('renderQrStream art mode', () => {
+  test('repaints when the art frame changes, without a new packet', async () => {
+    const writer = await createQrStreamWriter(new Uint8Array(400), { filename: 'a.json', preset: 'fast' });
+    const iterator = writer.packets();
+    const { value: packet } = await iterator.next();
+    if (packet === undefined) throw new Error('no packet');
+
+    async function* onePacket(): AsyncGenerator<Uint8Array> {
+      yield packet as Uint8Array;
+      // Keep the queue empty after the first frame so only the art clock moves.
+      await new Promise<void>(() => undefined);
+    }
+
+    const { canvas, step, context } = installRenderMocks();
+    const size = writer.version * 4 + 17;
+    const requested: number[] = [];
+    const art: ArtSource = {
+      size,
+      frameCount: 2,
+      durationMs: 2000,
+      frameIndexAt: (elapsed) => (elapsed < 1000 ? 0 : 1),
+      frameAt(index) {
+        requested.push(index);
+        return { data: new Uint8ClampedArray(size * size * 4) };
+      },
+    };
+
+    const controller = renderQrStream({ packets: onePacket(), canvas, fps: 15, version: writer.version, art });
+    controller.play();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    step(1);
+    step(100);
+    expect(context.putImageData).toHaveBeenCalledTimes(1);
+
+    // No new packet, but the art clock crossed into frame 1.
+    step(1200);
+    expect(context.putImageData).toHaveBeenCalledTimes(2);
+    expect(requested).toContain(0);
+    expect(requested).toContain(1);
+
+    // Live mapping changes repaint the matrix already on screen.
+    controller.setArtOptions({ maxDarkLuma: 0.5 });
+    expect(context.putImageData).toHaveBeenCalledTimes(3);
+
+    controller.stop();
+  });
+
+  test('rejects art whose module count does not match the version', async () => {
+    const writer = await createQrStreamWriter(new Uint8Array(400), { filename: 'a.json', preset: 'fast' });
+    const { canvas } = installRenderMocks();
+    const size = writer.version * 4 + 17;
+
+    const error = catchError(() =>
+      renderQrStream({
+        writer,
+        canvas,
+        art: {
+          size: size - 4,
+          frameCount: 1,
+          durationMs: 100,
+          frameIndexAt: () => 0,
+          frameAt: () => ({ data: new Uint8ClampedArray(size * size * 4) }),
+        },
+      }),
+    );
 
     expect(error).toBeInstanceOf(QrStreamError);
     expect((error as QrStreamError).code).toBe('INVALID_ARGUMENT');

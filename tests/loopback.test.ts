@@ -6,6 +6,7 @@ import { createZXingDecoder } from '../src/browser/decoders/zxing';
 import { decodePacket } from '../src/core/packet';
 import { PRESETS, type PresetName } from '../src/core/types';
 import { createQrStreamWriter } from '../src/core/writer';
+import { matrixToArtRGBA } from '../src/qr/art';
 import { packetToMatrix } from '../src/qr/matrix';
 import { matrixToRGBA } from '../src/qr/raster';
 
@@ -88,4 +89,49 @@ describe('render / decode loopback', () => {
     const matrix = { version: 20, size: 97, get: () => false };
     expect(() => matrixToRGBA(matrix, 2.5)).toThrow(expect.objectContaining({ code: 'INVALID_SCALE' }));
   });
+
+  test('a styled packet survives rasterising and decoding at 60% clamp + duotone', async () => {
+    const payload = new TextEncoder().encode(
+      JSON.stringify({ styled: true, items: Array.from({ length: 30 }, (_, i) => i) }),
+    );
+
+    for (const preset of ['fast', 'extreme'] as const) {
+      const writer = await createQrStreamWriter(payload, { filename: 'art.json', preset });
+      const iterator = writer.packets();
+      const { value: packet } = await iterator.next();
+      if (packet === undefined) throw new Error('writer produced no packet');
+
+      const matrix = packetToMatrix(packet, PRESETS[preset].version);
+      const size = matrix.size;
+      const data = new Uint8ClampedArray(size * size * 4);
+
+      for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+          const offset = (y * size + x) * 4;
+          data[offset] = (x * 255) / size;
+          data[offset + 1] = (y * 255) / size;
+          data[offset + 2] = ((x + y) * 255) / (size * 2);
+          data[offset + 3] = 255;
+        }
+      }
+
+      const image = matrixToArtRGBA(
+        matrix,
+        4,
+        { data },
+        {
+          maxDarkLuma: 0.6,
+          duotone: true,
+          keepFunctionPatternsBlack: true,
+        },
+      );
+      const decoded = await decode(image);
+
+      expect(decoded.length, `styled preset ${preset} produced no decodable code`).toBeGreaterThan(0);
+      expect(Array.from(decoded[0] as Uint8Array)).toEqual(Array.from(packet));
+      expect(decodePacket(decoded[0] as Uint8Array)).not.toBeNull();
+
+      await iterator.return(undefined);
+    }
+  }, 30_000);
 });

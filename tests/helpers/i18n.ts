@@ -35,6 +35,17 @@ function defaultFragments(key: keyof QrStreamStrings): readonly string[] {
     .filter((fragment) => fragment.length >= 4 && /[A-Za-z]/.test(fragment));
 }
 
+/** Keys rendered by the SSR sender only when its art panel is enabled. */
+export const SSR_SENDER_ART_KEYS = [
+  'gifLabel',
+  'gifHint',
+  'artClamp',
+  'artRisky',
+  'artDuotone',
+  'artKeepPatterns',
+  'artNeedsGif',
+] as const satisfies readonly (keyof QrStreamStrings)[];
+
 /** Keys whose sentinel value must be visible in the default SSR sender. */
 export const SSR_SENDER_KEYS = [
   'qrCode',
@@ -73,6 +84,12 @@ export const STATE_KEYS = [
   'preparing',
   'speed',
   'stopToChange',
+  'gifLocked',
+  'gifRemove',
+  'gifTooLarge',
+  'artDecoding',
+  'artStatic',
+  'artTruncated',
   'passphraseInput',
   'fileTypeRejected',
   'fileTooLarge',

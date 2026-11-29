@@ -130,7 +130,8 @@ installed for you, so a project that only encodes ships neither.
 | --- | --- | --- |
 | `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | No |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`. | No canvas |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | No canvas |
+| `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Yes |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`, the optional decoder. | Yes |
 
@@ -138,6 +139,13 @@ The root entry is DOM-free and runs in Node 20+. Only `/browser/zxing` imports
 `zxing-wasm`, so a sender-only bundle never ships the decoder. See the
 [integration guide](docs/integration.md#1-choose-an-entry-point) for choosing
 between the packaged components, the hooks, and the headless controller.
+
+## For agents
+
+The package ships [`AGENTS.md`](AGENTS.md) and a portable skill at
+[`skills/qr-stream/SKILL.md`](skills/qr-stream/SKILL.md). Point a coding agent at
+`node_modules/@orozcoh/qr-stream/AGENTS.md` before asking it to integrate the
+library.
 
 ## Browser support
 
@@ -154,23 +162,29 @@ A missing capability fails with `UNSUPPORTED_RUNTIME` and recovery
 a secure context (HTTPS or `localhost`). `BarcodeDetector` is not a supported
 decoder: it returns text, and a packet is binary. See [Decoders](#decoders).
 
+GIF module art animates where `ImageDecoder` exists (Chrome/Edge 94+, Firefox 133+
+desktop, Safari/iOS 27.3+). Everywhere else it falls back to the GIF's first
+frame via `createImageBitmap`, so the upload still produces a static coloured
+code. If neither API exists, the sender uses the plain code; it never fails the
+transfer because of art.
+
 ## Version compatibility
 
 | Version | Status | React peer | Wire compatibility |
 | --- | --- | --- | --- |
-| `1.0.0-rc.1` | Pre-release (publish pending to `next`; not `latest`) | `>=18` | Same wire format as `0.2.0`; plaintext ≤1 MiB interops both ways. |
+| `1.0.0-rc.2` | Pre-release (`next`; not `latest`) | `>=18` | Same wire format as rc.1 and `0.2.0`; plaintext ≤1 MiB interops both ways. |
+| `1.0.0-rc.1` | Previous pre-release | `>=18` | Same wire format as rc.2 and `0.2.0`. |
 | `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
 
-`1.0.0-rc.1` is a release candidate, not the final release. It **will be
-published** under the `next` dist-tag; publication is pending, and
-`npm install @orozcoh/qr-stream` still resolves `latest` to `0.2.0` until
-`1.0.0` is published. The draft notes are the
-[`1.0.0-rc.1` changelog section](CHANGELOG.md#100-rc1--2026-11-16), and the
+`1.0.0-rc.2` is a release candidate, not the final release. It is published
+under the `next` dist-tag; `npm install @orozcoh/qr-stream` still resolves
+`latest` to `0.2.0` until `1.0.0` is published. The notes are the
+[`1.0.0-rc.2` changelog section](CHANGELOG.md#100-rc2--2026-11-28), and the
 release procedure is in [docs/release.md](docs/release.md). The intermediate
 internal milestones never reached npm.
 
-`1.0.0-rc.1` keeps the same wire format and moves the payload budgets to the
-raw/wire/decoded split described in [Limits](#limits). An RC stream is readable
+`1.0.0-rc.2` keeps the same wire format and the payload budgets described in
+[Limits](#limits). An RC stream is readable
 by a `0.2.0` receiver when the plaintext is at most 1 MiB — for encrypted and
 unencrypted transfers alike. The encryption format did not change, but 0.2's
 1 MiB plaintext cap still applies to any encrypted stream it receives. Set
@@ -299,6 +313,61 @@ not exposed: the sender is a screen, so a torch adds glare. Use
 `videoRef` is typed as `QrVideoRef`, a plain `{ current: HTMLVideoElement | null }`
 that is assignable to both React 18 and React 19 refs without a cast.
 
+## GIF module art
+
+`QrStreamSender` can paint each module from an animated GIF. The packet stream
+does not change: the receiver has no idea a GIF is involved.
+
+```tsx
+<QrStreamSender art />
+// GIF picker + clamp, duotone, and keep-patterns controls
+
+<QrStreamSender art={{ gif: '/stamp.gif' }} />
+// same, with a default GIF
+
+<QrStreamSender art={{ gif: '/stamp.gif', controls: false, clamp: 0.6, duotone: true }} />
+
+// Controlled settings for a host-rendered control panel:
+const [settings, setSettings] = useState({
+  clamp: 0.6,
+  duotone: true,
+  keepFunctionPatternsBlack: true,
+});
+<QrStreamSender
+  art={{ gif: '/stamp.gif', controls: false, settings, onSettingsChange: setSettings }}
+/>
+```
+
+Smooth playback is the only mode: the QR matrix holds for each packet while the
+GIF keeps its own frame clock, so colours move at the GIF's pace instead of the
+stream's. Defaults are clamp 20% (range 10–70), duotone off, and finder/timing
+patterns black. Without a selected GIF the sender streams the normal plain code.
+The picker keeps the GIF on the sender's device; nothing is transmitted.
+
+For a user-uploaded GIF, `art` without a `gif` source is the intended path. The
+panel validates type and size (20 MiB default, `maxGifBytes` to change), shows
+when a GIF is static or truncated, and offers Remove GIF. On browsers without
+`ImageDecoder` the first frame is shown via `createImageBitmap`; on browsers
+with neither, the sender reports the error and can still send the plain code.
+
+The low-level path:
+
+```ts
+import { createGifArt } from '@orozcoh/qr-stream/gif';
+import { renderQrStream } from '@orozcoh/qr-stream/browser';
+
+const art = await createGifArt('/stamp.gif', { size: writer.version * 4 + 17 });
+const controller = renderQrStream({ writer, canvas, art });
+controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
+```
+
+`createGifArt` caches up to 240 frames or 32 MB at module resolution and returns
+`animated`/`truncated` alongside the frames. A URL source must be reachable and
+CORS-enabled; a `Blob`/`File` needs no network, which is what the picker uses.
+The dark clamp guarantees contrast; above ~40% the page marks it risky, and a
+camera receiver may start dropping frames. `matrixToArtRGBA` is exported from
+`/qr` for hosts with their own frame source.
+
 ## Errors and recovery
 
 Every branchable failure is a `QrStreamError` with a stable `code` and a
@@ -313,7 +382,8 @@ not the English. `isQrStreamError(value)` narrows an unknown caught value.
 | Camera permission refused | `CAMERA_PERMISSION_DENIED` | `grant-permission` |
 | No camera / camera busy / constraints refused | `CAMERA_NOT_FOUND`, `CAMERA_IN_USE`, `CAMERA_CONSTRAINTS_FAILED` | `change-camera` |
 | Decoder failed to load or read frames | `DECODER_FAILED` | `retry` |
-| Missing `CompressionStream` or Web Crypto | `UNSUPPORTED_RUNTIME` | `upgrade-browser` |
+| GIF art failed to load / decode | `ART_LOAD_FAILED`, `ART_DECODE_FAILED` | `retry`, `change-input` |
+| Missing `CompressionStream`, Web Crypto, or both GIF decoders | `UNSUPPORTED_RUNTIME` | `upgrade-browser` |
 | Wrong passphrase | `WRONG_PASSPHRASE` | `retry-passphrase` |
 
 A wrong passphrase is a retry, not a rescan: the reader keeps the assembled
@@ -540,11 +610,11 @@ pnpm release:check   # read-only: auth, branch, sync, version, tag, npm, release
 
 # RC path: the signed provenance workflow, with the `next` dist-tag.
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.1 -f dist_tag=next -f dry_run=true
+  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=true
 gh run watch --repo orozcoh/qr-stream
 # green dry run, then the real upload:
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.1 -f dist_tag=next -f dry_run=false
+  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=false
 
 # The CI job publishes only; finish the tag, GitHub release, and smoke test:
 pnpm release:publish --resume

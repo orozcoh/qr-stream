@@ -1,7 +1,8 @@
 import { QrStreamError, RenderError } from '../core/errors.js';
 import { PRESETS } from '../core/types.js';
 import type { QrStreamWriter } from '../core/writer.js';
-import { packetToMatrix } from '../qr/matrix.js';
+import { matrixToArtRGBA, resolveArtRasterOptions, type ArtRasterOptions, type ArtSource } from '../qr/art.js';
+import { packetToMatrix, type QrMatrix } from '../qr/matrix.js';
 import { matrixToRGBA, resolveRasterOptions, type RasterOptions } from '../qr/raster.js';
 
 /**
@@ -40,8 +41,10 @@ export interface RenderController {
   play(): void;
   pause(): void;
   setFps(fps: number): void;
+  /** Update the art mapping live; no need to restart the stream. */
+  setArtOptions(options: ArtRasterOptions): void;
   stop(): void;
-  /** Frames actually painted since `play()`. */
+  /** Packets actually painted since `play()`; art recolours do not count. */
   framesPainted(): number;
 }
 
@@ -58,6 +61,14 @@ export interface RenderBaseOptions {
   size?: number;
   /** Module and quiet-zone colors. Defaults to black on white. */
   colors?: RasterOptions;
+  /**
+   * Animated per-module colours. When present, the theme's `dark` colour is
+   * ignored; the art supplies the palette and the renderer adds an independent
+   * frame clock so colours keep moving while a packet is held.
+   */
+  art?: ArtSource;
+  /** Mapping from art pixels to modules. Only used with `art`. */
+  artOptions?: ArtRasterOptions;
 }
 
 /**
@@ -128,13 +139,27 @@ const QUEUE_CAP = 3;
  */
 export function renderQrStream(options: RenderOptions): RenderController {
   const { packets, version, fps: requestedFps } = resolveStream(options);
-  const { canvas, size, colors } = options;
+  const { canvas, size, colors, art } = options;
   if (size !== undefined && (!Number.isFinite(size) || size <= 0)) {
     throw new QrStreamError('INVALID_ARGUMENT', `size must be a positive finite number, got ${size}`);
   }
   // The paint loop catches per-frame errors, so bad colors must be rejected
   // here or the host would get a permanently blank canvas instead of a code.
   resolveRasterOptions(colors);
+  let artOptions = resolveArtRasterOptions(options.artOptions);
+
+  if (art !== undefined) {
+    const expected = version * 4 + 17;
+    if (art.size !== expected) {
+      throw new QrStreamError(
+        'INVALID_ARGUMENT',
+        `art is ${art.size} modules per side; QR version ${version} needs ${expected}`,
+      );
+    }
+    if (!Number.isInteger(art.frameCount) || art.frameCount < 1) {
+      throw new QrStreamError('INVALID_ARGUMENT', 'art must provide at least one frame');
+    }
+  }
   const refreshHz = options.refreshHz ?? 60;
   const context = canvas.getContext('2d');
   if (context === null) throw new RenderError('canvas 2d context unavailable');
@@ -179,60 +204,76 @@ export function renderQrStream(options: RenderOptions): RenderController {
     }
   };
 
-  const paintNext = (): void => {
-    if (stopped) return;
+  let currentMatrix: QrMatrix | null = null;
+  let artElapsed = 0;
+  let artFrameIndex = art === undefined ? -1 : art.frameIndexAt(0);
+
+  /** Paint the matrix currently on screen, using the art frame currently due. */
+  const draw = (): void => {
+    if (stopped || currentMatrix === null) return;
+
+    const image =
+      art === undefined
+        ? matrixToRGBA(currentMatrix, 1, colors)
+        : matrixToArtRGBA(currentMatrix, 1, art.frameAt(artFrameIndex), artOptions);
+
+    source.width = image.width;
+    source.height = image.height;
+    sourceContext.putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
+
+    const ratio = window.devicePixelRatio || 1;
+    let targetWidth: number;
+    if (size !== undefined) {
+      // An explicit size wins over the parent. Never measure the canvas back:
+      // its CSS size is exactly what this frame is about to change.
+      targetWidth = Math.max(image.width, Math.floor(size * ratio));
+    } else {
+      // Measure the container, never the canvas: the canvas is sized to an
+      // exact integer multiple of the module grid, so its own CSS width is
+      // what we are about to change. Measuring it would feed the previous
+      // size back in.
+      const container = canvas.parentElement;
+      const cssWidth = container?.clientWidth ?? canvas.clientWidth ?? image.width;
+      targetWidth = Math.max(image.width, Math.floor(cssWidth * ratio));
+    }
+
+    const scale = Math.max(1, Math.floor(targetWidth / image.width));
+    const bitmapSize = image.width * scale;
+
+    if (canvas.width !== bitmapSize || canvas.height !== bitmapSize) {
+      canvas.width = bitmapSize;
+      canvas.height = bitmapSize;
+    }
+
+    // Pin the CSS size to the exact bitmap extent so a host `max-width`
+    // cannot reintroduce fractional scaling.
+    if (size !== undefined && canvas.style !== undefined) {
+      const cssSize = `${bitmapSize / ratio}px`;
+      canvas.style.width = cssSize;
+      canvas.style.height = cssSize;
+    }
+
+    context.imageSmoothingEnabled = false;
+    context.clearRect(0, 0, bitmapSize, bitmapSize);
+    context.drawImage(source, 0, 0, bitmapSize, bitmapSize);
+  };
+
+  /** Take one packet from the queue and make it the visible matrix. */
+  const advancePacket = (): boolean => {
+    if (stopped) return false;
     const packet = queue.shift();
-    if (packet === undefined) return;
+    if (packet === undefined) return false;
 
     try {
-      const matrix = packetToMatrix(packet, version);
-      const image = matrixToRGBA(matrix, 1, colors);
-      source.width = image.width;
-      source.height = image.height;
-      sourceContext.putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-
-      const ratio = window.devicePixelRatio || 1;
-      let targetWidth: number;
-      if (size !== undefined) {
-        // An explicit size wins over the parent. Never measure the canvas back:
-        // its CSS size is exactly what this frame is about to change.
-        targetWidth = Math.max(image.width, Math.floor(size * ratio));
-      } else {
-        // Measure the container, never the canvas: the canvas is sized to an
-        // exact integer multiple of the module grid, so its own CSS width is
-        // what we are about to change. Measuring it would feed the previous
-        // size back in.
-        const container = canvas.parentElement;
-        const cssWidth = container?.clientWidth ?? canvas.clientWidth ?? image.width;
-        targetWidth = Math.max(image.width, Math.floor(cssWidth * ratio));
-      }
-
-      const scale = Math.max(1, Math.floor(targetWidth / image.width));
-      const bitmapSize = image.width * scale;
-
-      if (canvas.width !== bitmapSize || canvas.height !== bitmapSize) {
-        canvas.width = bitmapSize;
-        canvas.height = bitmapSize;
-      }
-
-      // Pin the CSS size to the exact bitmap extent so a host `max-width`
-      // cannot reintroduce fractional scaling.
-      if (size !== undefined && canvas.style !== undefined) {
-        const cssSize = `${bitmapSize / ratio}px`;
-        canvas.style.width = cssSize;
-        canvas.style.height = cssSize;
-      }
-
-      context.imageSmoothingEnabled = false;
-      context.clearRect(0, 0, bitmapSize, bitmapSize);
-      context.drawImage(source, 0, 0, bitmapSize, bitmapSize);
-
-      painted += 1;
+      currentMatrix = packetToMatrix(packet, version);
     } finally {
       // Refill even when this packet threw. Otherwise three bad packets drain
       // the queue and the loop paints nothing forever while `running` is true.
       void prepare();
     }
+
+    painted += 1;
+    return true;
   };
 
   const tick = (time: number): void => {
@@ -244,6 +285,20 @@ export function renderQrStream(options: RenderOptions): RenderController {
     if (lastTime === 0) lastTime = time;
     const delta = time - lastTime;
     lastTime = time;
+
+    let changed = false;
+
+    // Art has its own clock. It advances while the same packet is on screen, so
+    // a slow GIF keeps moving even though the data is held at the preset rate.
+    if (art !== undefined) {
+      artElapsed += delta;
+      const nextIndex = art.frameIndexAt(artElapsed);
+      if (nextIndex !== artFrameIndex) {
+        artFrameIndex = nextIndex;
+        changed = true;
+      }
+    }
+
     accumulator += delta;
 
     const interval = 1000 / fps;
@@ -252,12 +307,21 @@ export function renderQrStream(options: RenderOptions): RenderController {
       accumulator -= interval;
       advanced = true;
     }
-    if (!advanced) return;
+
+    if (advanced) {
+      try {
+        if (advancePacket()) changed = true;
+      } catch {
+        // A bad packet must not kill the stream; skip it and keep the loop alive.
+      }
+    }
+
+    if (!changed) return;
 
     try {
-      paintNext();
+      draw();
     } catch {
-      // A bad packet must not kill the stream; skip it and keep the loop alive.
+      // A bad frame must not kill the stream; the next packet may recover.
     }
   };
 
@@ -277,11 +341,23 @@ export function renderQrStream(options: RenderOptions): RenderController {
     setFps(next: number) {
       fps = quantizeFps(next, refreshHz);
     },
+    setArtOptions(next: ArtRasterOptions) {
+      artOptions = resolveArtRasterOptions(next);
+      if (!stopped && currentMatrix !== null) {
+        try {
+          draw();
+        } catch {
+          // A host-supplied art frame can be malformed; keep the stream alive.
+        }
+      }
+    },
     stop() {
       stopped = true;
       running = false;
       cancelAnimationFrame(frameHandle);
       queue.length = 0;
+      currentMatrix = null;
+      artElapsed = 0;
       try {
         // A host iterator may reject on early close; that is not a render
         // failure, and an unhandled rejection at camera frame rate is noise.

@@ -57,7 +57,7 @@ export function App() {
       {/* Mounted only while open: unmounting the receiver also stops the camera. */}
       {panel === 'send' ? (
         <Modal onClose={() => setPanel(null)}>
-          <QrStreamSender />
+          <QrStreamSender art />
         </Modal>
       ) : null}
 

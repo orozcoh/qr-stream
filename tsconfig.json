@@ -21,6 +21,7 @@
       "@orozcoh/qr-stream/react": ["./src/react/index.ts"],
       "@orozcoh/qr-stream/browser": ["./src/browser.ts"],
       "@orozcoh/qr-stream/qr": ["./src/qr.ts"],
+      "@orozcoh/qr-stream/gif": ["./src/gif.ts"],
       "@orozcoh/qr-stream/browser/zxing": ["./src/browser/decoders/zxing.ts"]
     }
   },

@@ -26,7 +26,9 @@ export type QrStreamErrorCode =
   | 'CAMERA_UNAVAILABLE'
   | 'CAMERA_CONSTRAINTS_FAILED'
   | 'DECODER_FAILED'
-  | 'RENDER_FAILED';
+  | 'RENDER_FAILED'
+  | 'ART_LOAD_FAILED'
+  | 'ART_DECODE_FAILED';
 
 /** What the host can usefully do next. Also part of the stable API. */
 export type QrStreamRecovery =

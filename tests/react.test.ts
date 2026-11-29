@@ -21,6 +21,7 @@ import {
   sentinelStrings,
   sentinelValue,
   SSR_RECEIVER_KEYS,
+  SSR_SENDER_ART_KEYS,
   SSR_SENDER_KEYS,
   STATE_KEYS,
 } from './helpers/i18n';
@@ -281,6 +282,18 @@ describe('strings', () => {
     },
     { key: 'fileTooLarge', values: { kb: 4096, limit: 1024 }, expected: 'That file is 4096 KB. The limit is 1024 KB.' },
     { key: 'densityOption', values: { name: 'fast', version: 20 }, expected: 'fast — v20' },
+    { key: 'artClamp', values: { percent: 60 }, expected: 'Dark clamp — 60%' },
+    { key: 'artTruncated', values: { frames: 120 }, expected: 'Using the first 120 frames.' },
+    {
+      key: 'gifTooLarge',
+      values: { kb: 2048, limit: 1024 },
+      expected: 'That GIF is 2048 KB. The limit is 1024 KB.',
+    },
+    {
+      key: 'gifLocked',
+      values: { name: 'stamp.gif' },
+      expected: 'GIF locked while streaming — stamp.gif',
+    },
     { key: 'zoom', values: { value: '2.0' }, expected: 'Zoom — 2.0×' },
     { key: 'verified', values: { filename: 'a.json' }, expected: 'a.json — SHA-256 verified' },
     {
@@ -328,7 +341,15 @@ describe('strings', () => {
   });
 
   test('the sentinel gate covers every string key', () => {
-    expect(coverageGaps([...SSR_SENDER_KEYS, ...SSR_RECEIVER_KEYS, ...STATE_KEYS])).toEqual([]);
+    expect(coverageGaps([...SSR_SENDER_KEYS, ...SSR_SENDER_ART_KEYS, ...SSR_RECEIVER_KEYS, ...STATE_KEYS])).toEqual([]);
+  });
+
+  test('the art sender renders only sentinel copy', () => {
+    const strings = sentinelStrings();
+    const html = renderToStaticMarkup(createElement(QrStreamSender, { strings, art: { clamp: 0.6 } }));
+
+    expectNoDefaultCopy(html);
+    expectSentinels(html, SSR_SENDER_ART_KEYS);
   });
 
   test('the default SSR sender renders only sentinel copy', () => {

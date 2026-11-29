@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.0-rc.2 — 2026-11-28
+
+**Release candidate.** This RC adds the GIF module-art feature and the agent
+docs after rc.1; the API freeze moves to rc.2. The wire format is unchanged, so
+rc.2 plaintext streams interoperate with rc.1 and `0.2.0` (subject to 0.2's
+1 MiB plaintext cap).
+
+### GIF module art
+
+- `QrStreamSender` accepts `art`: a GIF picker plus live dark-clamp, duotone,
+  and keep-finder/timing controls. Smooth playback only; packets and the wire
+  format are unchanged.
+- New `@orozcoh/qr-stream/gif` entry: `createGifArt` decodes a GIF URL or Blob
+  with the platform `ImageDecoder` and caches module-resolution frames.
+- `renderQrStream` accepts `art` and gets an independent frame clock;
+  `setArtOptions` updates the mapping without restarting the stream.
+- `matrixToArtRGBA` joins `/qr` as the DOM-free renderer for per-module art.
+- `art.settings` + `art.onSettingsChange` make the mapping controlled, so a host
+  can render its own controls in a custom modal with `controls: false`.
+- Animated art uses `ImageDecoder` where available (Chrome/Edge 94+, Firefox 133+
+  desktop, Safari/iOS 27.3+); elsewhere the first frame is decoded with
+  `createImageBitmap` and shown as static art. If neither exists, the sender
+  reports the error and can still send the plain code.
+- User-uploaded GIFs are validated against a 20 MiB source cap, with Remove GIF,
+  decode status, and static/truncated notes. Mapping controls stay disabled
+  until a GIF is selected.
+- New typed errors: `ART_LOAD_FAILED`, `ART_DECODE_FAILED`.
+- The package now ships `AGENTS.md` and `skills/qr-stream/SKILL.md` for
+  downstream coding agents.
+
 ## 1.0.0-rc.1 — 2026-11-16
 
 **Release candidate; no new features after this point.** This is a pre-release:

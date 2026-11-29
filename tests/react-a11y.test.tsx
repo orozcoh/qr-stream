@@ -443,6 +443,11 @@ test('axe: the default sender render has no violations', async () => {
   await expectNoAxeViolations(view);
 });
 
+test('axe: the art sender render has no violations', async () => {
+  const view = await render(createElement(QrStreamSender, { art: { gif: 'https://example.test/stamp.gif' } }));
+  await expectNoAxeViolations(view);
+});
+
 test('axe: the running sender render has no violations', async () => {
   h.writer.writer = { k: 40 };
   const view = await render(createElement(QrStreamSender, {}));
@@ -645,4 +650,47 @@ test('an error is an alert that announces without stealing focus from the retry 
 
   // The alert did not take focus, and tab continues from the field to Unlock.
   expect(await tabOrder(1)).toEqual(['button:Unlock']);
+});
+
+test('controlled art settings are owned by the host', async () => {
+  const user = userEvent.setup({ document });
+  const onSettingsChange = vi.fn();
+  const settings = { clamp: 0.6, duotone: true, keepFunctionPatternsBlack: true };
+
+  const view = await render(
+    createElement(QrStreamSender, {
+      art: { gif: 'https://example.test/stamp.gif', settings, onSettingsChange },
+    }),
+  );
+
+  expect(view.textContent).toContain('Dark clamp — 60%');
+  expect(view.textContent).toContain('Remove GIF');
+  const checkboxes = view.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  expect(checkboxes).toHaveLength(2);
+  expect(checkboxes[0]?.checked).toBe(true);
+
+  await user.click(checkboxes[0] as HTMLInputElement);
+  expect(onSettingsChange).toHaveBeenCalledWith({ ...settings, duotone: false });
+});
+
+test('a selected GIF can be removed', async () => {
+  const view = await render(createElement(QrStreamSender, { art: { gif: 'https://example.test/stamp.gif' } }));
+
+  await clickButton(view, 'Remove GIF');
+  expect(view.textContent).toContain('Choose a GIF to enable these controls.');
+  expect(view.textContent).not.toContain('Remove GIF');
+});
+
+test('a GIF over the configured size is refused', async () => {
+  const user = userEvent.setup({ document });
+  const view = await render(createElement(QrStreamSender, { art: { maxGifBytes: 1000 } }));
+  const input = view.querySelector<HTMLInputElement>('input[accept="image/gif"]');
+  expect(input).not.toBeNull();
+
+  const file = new File([new Uint8Array(2000)], 'big.gif', { type: 'image/gif' });
+  await act(async () => {
+    await user.upload(input as HTMLInputElement, file);
+  });
+
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('That GIF is 2 KB. The limit is 1 KB.');
 });

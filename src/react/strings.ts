@@ -33,6 +33,20 @@ export interface QrStreamStrings {
   fileTypeRejected: string;
   fileTooLarge: string;
   densityOption: string;
+  /** Optional GIF art panel. */
+  gifLabel: string;
+  gifHint: string;
+  gifLocked: string;
+  gifRemove: string;
+  gifTooLarge: string;
+  artNeedsGif: string;
+  artDecoding: string;
+  artStatic: string;
+  artTruncated: string;
+  artClamp: string;
+  artRisky: string;
+  artDuotone: string;
+  artKeepPatterns: string;
   cameraPreview: string;
   cameraUnavailable: string;
   /** Retry action for a camera failure the host can recover from. */
@@ -84,6 +98,19 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   fileTypeRejected: '{name} is not an accepted file type here.',
   fileTooLarge: 'That file is {kb} KB. The limit is {limit} KB.',
   densityOption: '{name} — v{version}',
+  gifLabel: 'GIF art',
+  gifHint: '— stays on this device',
+  gifLocked: 'GIF locked while streaming — {name}',
+  gifRemove: 'Remove GIF',
+  gifTooLarge: 'That GIF is {kb} KB. The limit is {limit} KB.',
+  artNeedsGif: 'Choose a GIF to enable these controls.',
+  artDecoding: 'Decoding GIF…',
+  artStatic: 'Static preview — animated GIF art needs a newer browser.',
+  artTruncated: 'Using the first {frames} frames.',
+  artClamp: 'Dark clamp — {percent}%',
+  artRisky: 'risky',
+  artDuotone: 'Duotone light modules',
+  artKeepPatterns: 'Keep finder & timing patterns black',
   cameraPreview: 'Camera preview',
   cameraUnavailable: 'Camera unavailable',
   tryAgain: 'Try again',
