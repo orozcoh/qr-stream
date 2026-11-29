@@ -222,7 +222,7 @@ import { createQrStreamReader } from '@orozcoh/qr-stream';
 
 const reader = createQrStreamReader();
 reader.add(packetBytes);      // 'accepted' | 'duplicate' | 'stale-session' | 'invalid'
-reader.progress();            // { solved, k }
+reader.progress();            // { solved, k, received } — received counts distinct symbols
 reader.sessionId();           // locks to the first stream it sees
 
 const result = await reader.result('optional passphrase');

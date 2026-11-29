@@ -116,7 +116,15 @@ export function QrStreamReceiver({
     [downloadUrl],
   );
 
-  const percent = progress.k > 0 ? Math.round((progress.solved / progress.k) * 100) : 0;
+  const isComplete = progress.k > 0 && progress.solved === progress.k;
+  const solvedPercent = progress.k > 0 ? Math.round((progress.solved / progress.k) * 100) : 0;
+  // The bar is intentionally "frames collected / source blocks". The fountain
+  // still needs more than k symbols, so cap at 99 until the decoder finishes.
+  const scanPercent = isComplete
+    ? 100
+    : progress.k === 0
+      ? 0
+      : Math.min(99, Math.round((progress.received / progress.k) * 100));
   const showCameraPicker = cameraControls === 'always' || (cameraControls === 'auto' && devices.length > 1);
   const showSwitch = cameraControls !== 'hidden' && devices.length > 1;
 
@@ -149,19 +157,23 @@ export function QrStreamReceiver({
       <div className="qrs__readout">
         <progress
           className="qrs__progress"
-          value={progress.solved}
-          max={Math.max(1, progress.k)}
+          value={scanPercent}
+          max={100}
           aria-valuetext={formatQrString(text.progressAria, {
             solved: progress.solved,
             k: progress.k,
-            percent,
+            received: progress.received,
+            percent: scanPercent,
+            rate: solveRate,
           })}
         />
         <p className="qrs__meta">
           {formatQrString(text.progress, {
             solved: progress.solved,
             k: progress.k,
-            percent,
+            received: progress.received,
+            percent: solvedPercent,
+            scanPercent,
             rate: solveRate,
           })}
         </p>

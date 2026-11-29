@@ -18,7 +18,7 @@ const h = vi.hoisted(() => {
   const noop = (): void => undefined;
   return {
     reader: {
-      progress: { solved: 0, k: 0 },
+      progress: { solved: 0, k: 0, received: 0 },
       solveRate: 0,
       result: null as { data: Uint8Array; meta: { filename: string } } | null,
       wrongKey: false,
@@ -76,7 +76,7 @@ const stubDecoder = async () => ({ decode: async () => null });
 
 const resetState = (): void => {
   Object.assign(h.reader, {
-    progress: { solved: 0, k: 0 },
+    progress: { solved: 0, k: 0, received: 0 },
     solveRate: 0,
     result: null,
     wrongKey: false,

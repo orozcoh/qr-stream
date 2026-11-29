@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Receiver progress
+
+- `reader.progress()` now includes `received`, the count of distinct symbols
+  accepted (duplicates excluded).
+- The receiver bar tracks collection (`received / k`) instead of decoded blocks,
+  so it moves continuously during long scans. Solved blocks and the true rate
+  stay in the text; the bar caps at 99% until `solved === k` because the fountain
+  still needs more than `k` symbols.
+
 ### Release tooling
 
 - `pnpm release:signed` reads the version from `package.json`, infers the

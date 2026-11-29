@@ -441,6 +441,7 @@ export interface UseQrStreamReaderResult {
     progress: {
         solved: number;
         k: number;
+        received: number;
     };
     // (undocumented)
     reset(): void;

@@ -65,6 +65,7 @@ describe('createQrStreamReader', () => {
     for (const p of await collect(writer, writer.k)) reader.add(p);
 
     expect(reader.progress().solved).toBe(writer.k);
+    expect(reader.progress().received).toBe(writer.k);
     await expect(reader.result('wrong')).rejects.toBeInstanceOf(WrongKeyError);
 
     const retried = await reader.result('blue seven kilo');
@@ -79,7 +80,17 @@ describe('createQrStreamReader', () => {
     reader.add(first as Uint8Array);
     reader.reset();
     expect(reader.sessionId()).toBeNull();
-    expect(reader.progress().solved).toBe(0);
+    expect(reader.progress()).toEqual({ solved: 0, k: 0, received: 0 });
+  });
+
+  test('received counts distinct symbols, not duplicates', async () => {
+    const writer = await createQrStreamWriter(json, { filename: 'a.json', preset: 'fast' });
+    const [packet] = await collect(writer, 1);
+    const reader = createQrStreamReader();
+
+    expect(reader.add(packet as Uint8Array)).toBe('accepted');
+    expect(reader.add(packet as Uint8Array)).toBe('duplicate');
+    expect(reader.progress().received).toBe(1);
   });
 
   test('result is null until complete', async () => {

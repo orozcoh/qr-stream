@@ -22,7 +22,12 @@ export interface QrStreamReader {
   /** The session this reader has locked onto, or null before the first frame. */
   sessionId(): number | null;
   add(packetBytes: Uint8Array): AddResult;
-  progress(): { solved: number; k: number };
+  /**
+   * `received` counts distinct symbols accepted, including ones that have not
+   * solved a block yet. It is the honest "scanning" progress; `solved` is the
+   * decoder's completion progress.
+   */
+  progress(): { solved: number; k: number; received: number };
   /** Forgets everything, including the session lock. */
   reset(): void;
   /** Resolves to null until every block has arrived. */
@@ -192,7 +197,7 @@ export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStr
     sessionId: () => lockedSession,
 
     progress() {
-      return { solved: decoder?.solvedCount ?? 0, k: decoder?.sourceCount ?? 0 };
+      return { solved: decoder?.solvedCount ?? 0, k: decoder?.sourceCount ?? 0, received: seen.size };
     },
 
     reset,

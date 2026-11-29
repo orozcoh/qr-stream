@@ -125,8 +125,8 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   verified: '{filename} — SHA-256 verified',
   saveFile: 'Save file',
   receiveAnother: 'Receive another',
-  progress: '{solved} / {k} blocks · {percent}% · {rate} frames/s',
-  progressAria: '{solved} of {k} blocks, {percent} percent',
+  progress: '{solved} / {k} blocks solved · {received} / {k} blocks collected · {rate} new frames/s',
+  progressAria: 'Scanning — {received} of {k} blocks collected, {percent} percent',
   diagnostics: 'Cameras reported by this browser ({count})',
   diagnosticsHint:
     'Some Android builds only list secondary rear cameras after the stream has been opened once. If your phone has more than the browser lists, that is a browser limit.',
