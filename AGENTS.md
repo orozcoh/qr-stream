@@ -103,8 +103,9 @@ controller.setArtOptions({ maxDarkLuma: 0.6 });
 - **One file per transfer.** No resume, history, chat, or two-way stream.
 - **`BarcodeDetector` cannot carry this stream.** Packets are binary; use
   `zxing-wasm` (or a decoder with raw bytes).
-- **Version compatibility.** `1.0.0-rc.1` and `0.2.0` share the plaintext wire
-  format; `0.1.x` encrypted streams are incompatible. Update both devices.
+- **Version compatibility.** `1.0.0-rc.2`, `1.0.0-rc.1`, and `0.2.0` share the
+  plaintext wire format; `0.1.x` encrypted streams are incompatible. Update both
+  devices.
 
 ## Errors
 

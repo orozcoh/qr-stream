@@ -125,8 +125,8 @@ controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
 - **Secure context is mandatory for the camera.** HTTPS or localhost.
 - **Caps.** 1 MiB compressed wire, 8 MiB raw input, 8 MiB decoded. Older `0.2.0`
   receivers still cap encrypted plaintext at 1 MiB.
-- **Version compatibility.** `1.0.0-rc.1` and `0.2.0` interoperate for plaintext;
-  `0.1.x` encrypted streams are incompatible. Update both devices.
+- **Version compatibility.** `1.0.0-rc.2`, `1.0.0-rc.1`, and `0.2.0` interoperate
+  for plaintext; `0.1.x` encrypted streams are incompatible. Update both devices.
 - **One file per transfer.** No resume across reload, history, chat, or two-way.
 - **GIF clamp.** High clamp and duotone look better but reduce contrast; the
   camera is the final judge.

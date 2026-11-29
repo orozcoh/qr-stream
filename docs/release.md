@@ -40,7 +40,7 @@ breaking change, and the changelog must say so. The supported line is documented
 in [SECURITY.md](../SECURITY.md); a security patch goes out as a patch release on
 the current minor, not as a new minor.
 
-Pre-releases (`1.0.0-rc.1`) are published with `dist_tag=next` and must never
+Pre-releases (`1.0.0-rc.2`) are published with `dist_tag=next` and must never
 move `latest`; the GitHub release is marked **pre-release**, not Latest. The
 final `1.0.0` publish is the first one that moves `latest`.
 
@@ -199,15 +199,15 @@ until a maintainer approves it under **Staged Packages** on npmjs.com or with
 approve. The `--tag` is fixed when the version is staged, so `next` survives
 approval and `latest` does not move.
 
-For the `1.0.0-rc.1` release candidate, use the `next` dist-tag:
+For the `1.0.0-rc.2` release candidate, use the `next` dist-tag:
 
 ```bash
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.1 -f dist_tag=next -f dry_run=true
+  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=true
 gh run watch --repo orozcoh/qr-stream
 # green dry run, then the real upload:
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.1 -f dist_tag=next -f dry_run=false
+  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=false
 ```
 
 Approve the staged candidate before installing it:
@@ -225,7 +225,7 @@ dist-tags before treating the release as done:
 ```bash
 npm view @orozcoh/qr-stream dist-tags
 # expect, for the RC:
-# next:   1.0.0-rc.1
+# next:   1.0.0-rc.2
 # latest: 0.2.0
 ```
 
@@ -258,8 +258,8 @@ pre-release afterwards (or pass these flags to the equivalent `gh release
 create` when creating it by hand):
 
 ```bash
-gh release edit v1.0.0-rc.1 --repo orozcoh/qr-stream --prerelease --latest=false
-gh release view v1.0.0-rc.1 --repo orozcoh/qr-stream   # "Pre-release", not "Latest"
+gh release edit v1.0.0-rc.2 --repo orozcoh/qr-stream --prerelease --latest=false
+gh release view v1.0.0-rc.2 --repo orozcoh/qr-stream   # "Pre-release", not "Latest"
 ```
 
 ### 5b. Local publish — unsigned
@@ -316,7 +316,7 @@ visible; locally none are, so it publishes unsigned and says so.
 To check what a published version carries:
 
 ```bash
-npm view @orozcoh/qr-stream@1.0.0-rc.1 dist.attestations   # empty for a local publish
+npm view @orozcoh/qr-stream@1.0.0-rc.2 dist.attestations   # empty for a local publish
 npm audit signatures                                   # in a consuming project
 ```
 

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.2 — 2026-11-28
+
+**Release candidate.** This RC adds the GIF module-art feature and the agent
+docs after rc.1; the API freeze moves to rc.2. The wire format is unchanged, so
+rc.2 plaintext streams interoperate with rc.1 and `0.2.0` (subject to 0.2's
+1 MiB plaintext cap).
 
 ### GIF module art
 
