@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.3 — 2026-11-29
+
+**Release candidate.** Adds the continuously moving receiver scan bar and the
+signed-publish release tooling. The wire format is unchanged; plaintext streams
+interoperate with rc.2, rc.1, and `0.2.0`.
 
 ### Receiver progress
 
