@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Release tooling
+
+- `pnpm release:signed` reads the version from `package.json`, infers the
+  dist-tag (`next` for prereleases, otherwise `latest`), dispatches the
+  provenance-signing GitHub Actions workflow, waits for npm 2FA approval, then
+  tags, creates the GitHub release, marks RCs pre-release, and smoke-tests.
+- `release:prepare` now waits for the release PR's checks to register before
+  watching them.
+
 ## 1.0.0-rc.2 — 2026-11-28
 
 **Release candidate.** This RC adds the GIF module-art feature and the agent

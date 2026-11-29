@@ -358,6 +358,20 @@ function check() {
   note('preflight ok');
 }
 
+/**
+ * `gh pr checks --watch` can run before the PR's checks have registered and
+ * exits with "no checks reported". Give GitHub a short window, then watch.
+ */
+async function waitForChecks(pr) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const result = capture('gh', ['pr', 'checks', pr, '--repo', REPO], { allowFail: true });
+    if (!/no checks reported/i.test(`${result.stdout}\n${result.stderr}`)) break;
+    note('checks have not registered yet; waiting');
+    await sleep(10);
+  }
+  run('gh', ['pr', 'checks', pr, '--repo', REPO, '--watch', '--interval', '10']);
+}
+
 async function prepare(version) {
   if (!version) fail('usage: pnpm release:prepare <version>');
   const current = readVersion();
@@ -417,7 +431,7 @@ async function prepare(version) {
 
   const pr = capture('gh', ['pr', 'view', branch, '--repo', REPO, '--json', 'number', '--jq', '.number']).stdout;
   info(`waiting for verify on PR #${pr}`);
-  run('gh', ['pr', 'checks', pr, '--repo', REPO, '--watch', '--interval', '10']);
+  await waitForChecks(pr);
   await confirm(`Merge PR #${pr} into main?`);
   run('gh', ['pr', 'merge', pr, '--repo', REPO, '--merge']);
   run('git', ['checkout', 'main']);
@@ -508,11 +522,152 @@ async function publish() {
   note(`release: https://github.com/${REPO}/releases/tag/${tag}`);
 }
 
+/**
+ * The signed path cannot run locally: npm provenance needs a GitHub Actions
+ * OIDC identity. This command dispatches publish.yml (which builds and stages
+ * with `--provenance`), waits for the human 2FA approval, and then runs the
+ * normal tag/GitHub-release/smoke flow locally.
+ */
+async function signed() {
+  requireGh();
+  requireNpm();
+  ensureCleanMain();
+
+  const version = readVersion();
+  changelogSection(version);
+  const tag = `v${version}`;
+  const state = releasedState(version);
+
+  if (state.published) {
+    fail(`${PACKAGE}@${version} is already published; signed publish is for a new version`);
+  }
+  if (state.tagExists || state.hasRelease) {
+    fail(`tag or GitHub release ${tag} already exists`);
+  }
+
+  const inferredTag = version.includes('-') ? 'next' : 'latest';
+  const publishTag = valueOf('--tag') ?? inferredTag;
+  if (version.includes('-') && publishTag === 'latest') {
+    fail('pre-release versions must use next, not latest');
+  }
+  if (publishTag !== inferredTag) {
+    note(`dist-tag: ${publishTag} (inferred ${inferredTag})`);
+  } else {
+    note(`dist-tag: ${publishTag}`);
+  }
+
+  const head = capture('git', ['rev-parse', 'HEAD']).stdout;
+  checkDeploy(head);
+
+  if (dry) {
+    info(`dry run: signed publish ${PACKAGE}@${version}`);
+    note('would dispatch publish.yml, wait for its checks and npm staging,');
+    note('wait for 2FA approval, then tag, create the GitHub release, and smoke-test');
+    return;
+  }
+
+  await confirm(`Stage ${PACKAGE}@${version} on GitHub Actions with signed provenance?`);
+
+  const startedAt = Date.now();
+  run('gh', [
+    'workflow',
+    'run',
+    'publish.yml',
+    '--repo',
+    REPO,
+    '--ref',
+    'main',
+    '-f',
+    `version=${version}`,
+    '-f',
+    `dist_tag=${publishTag}`,
+    '-f',
+    'dry_run=false',
+  ]);
+
+  const runId = await waitForPublishRun(startedAt);
+  run('gh', ['run', 'watch', String(runId), '--repo', REPO, '--interval', '15', '--exit-status']);
+
+  await waitForPublished(version);
+
+  const childArgs = ['release:publish', '--resume'];
+  if (yes) childArgs.push('--yes');
+  if (noSmoke) childArgs.push('--no-smoke');
+  if (skipDeploy) childArgs.push('--skip-deploy-check');
+  run('pnpm', childArgs);
+
+  // scripts/release.mjs creates a normal release; make the channel explicit.
+  const releaseArgs = ['release', 'edit', tag, '--repo', REPO];
+  if (version.includes('-')) {
+    releaseArgs.push('--prerelease', '--latest=false');
+  } else {
+    releaseArgs.push('--latest');
+  }
+  run('gh', releaseArgs, { allowFail: true });
+
+  info(`signed ${PACKAGE}@${version}`);
+  note(`npm: https://www.npmjs.com/package/${PACKAGE}/v/${version}`);
+  note(`release: https://github.com/${REPO}/releases/tag/${tag}`);
+}
+
+function latestPublishRun(startedAt) {
+  const raw = capture(
+    'gh',
+    [
+      'run',
+      'list',
+      '--repo',
+      REPO,
+      '--workflow',
+      'publish.yml',
+      '--branch',
+      'main',
+      '--limit',
+      '5',
+      '--json',
+      'databaseId,headSha,createdAt',
+    ],
+    { allowFail: true },
+  ).stdout;
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw).find((run) => new Date(run.createdAt).getTime() >= startedAt - 5000) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function waitForPublishRun(startedAt) {
+  const head = capture('git', ['rev-parse', 'HEAD']).stdout;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const run = latestPublishRun(startedAt);
+    if (run !== null && run.headSha === head) return run.databaseId;
+    await sleep(5);
+  }
+  fail('the publish workflow did not start; check gh run list --workflow publish.yml');
+}
+
+async function waitForPublished(version) {
+  note(`Approve ${PACKAGE}@${version} on npm (Staged Packages, 2FA required).`);
+  note('The staged version is not installable until approved.');
+  run('npm', ['stage', 'list', PACKAGE], { allowFail: true });
+  note('or: npm stage approve <stage-id>');
+
+  for (let attempt = 0; attempt < 90; attempt += 1) {
+    if (releasedState(version).published) return;
+    if (attempt % 6 === 0) note('waiting for npm approval...');
+    await sleep(10);
+  }
+
+  fail(`timed out waiting for ${PACKAGE}@${version}; approve it, then run: pnpm release:publish --resume`);
+}
+
 function help() {
   console.log(`Usage:
   pnpm release:check
   pnpm release:prepare <version>
-  pnpm release:publish
+  pnpm release:signed          # version from package.json; signed via Actions
+  pnpm release:publish         # local/unsigned escape hatch
 
 Options:
   --yes                 skip confirmation prompts
@@ -522,20 +677,22 @@ Options:
   --no-smoke            skip the registry install smoke test
   --update-release      update an existing GitHub release
   --resume              continue when the tag or npm version already exists
-  --tag <name>          npm dist-tag (default: latest)
+  --tag <name>          npm dist-tag (signed defaults: next for -rc, else latest)
 
 Environment:
   NPM_OTP               passed to npm publish as --otp when set
 
 Provenance:
-  --provenance is added automatically when the command runs in GitHub Actions
-  with an OIDC token (permissions: id-token: write). A local publish is
-  unsigned, and this script says so rather than failing the publish.`);
+  release:signed dispatches publish.yml, which runs in GitHub Actions with an
+  OIDC token and stages the tarball with --provenance. The script waits for the
+  npm 2FA approval, then tags, creates the GitHub release, and smoke-tests.
+  release:publish is the local path and is unsigned.`);
 }
 
 async function main() {
   if (command === 'check') return check();
   if (command === 'prepare') return prepare(positional[0]);
+  if (command === 'signed') return signed();
   if (command === 'publish') return publish();
   if (command === 'help' || command === '--help' || command === '-h') return help();
   fail(`unknown command ${command}`);

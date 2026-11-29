@@ -178,9 +178,27 @@ One-time setup:
 `dry_run` defaults to **true**, so the first dispatch packs and reports without
 uploading:
 
+### Preferred: `pnpm release:signed`
+
+After `release:prepare` and from a clean, synced `main`:
+
 ```bash
+pnpm release:signed
+```
+
+It reads the version from `package.json` (no version argument), infers `next`
+for a prerelease and `latest` for a stable version, and dispatches the workflow
+below. It waits for the stage, waits for the human 2FA approval, then runs
+`release:publish --resume` and marks the GitHub release. `--tag` overrides the
+inferred dist-tag; pre-release versions are refused on `latest`.
+
+The manual workflow path:
+
+```bash
+VERSION=$(node -p "require('./package.json').version")
+DIST_TAG=$(node -p "require('./package.json').version.includes('-') ? 'next' : 'latest'")
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.1 -f dist_tag=latest -f dry_run=true
+  -f version="$VERSION" -f dist_tag="$DIST_TAG" -f dry_run=true
 gh run watch --repo orozcoh/qr-stream
 ```
 
@@ -199,15 +217,17 @@ until a maintainer approves it under **Staged Packages** on npmjs.com or with
 approve. The `--tag` is fixed when the version is staged, so `next` survives
 approval and `latest` does not move.
 
-For the `1.0.0-rc.2` release candidate, use the `next` dist-tag:
+For a release candidate, the inferred dist-tag is `next`. The equivalent
+manual dispatch uses the version already in `package.json`:
 
 ```bash
+VERSION=$(node -p "require('./package.json').version")
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=true
+  -f version="$VERSION" -f dist_tag=next -f dry_run=true
 gh run watch --repo orozcoh/qr-stream
 # green dry run, then the real upload:
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=false
+  -f version="$VERSION" -f dist_tag=next -f dry_run=false
 ```
 
 Approve the staged candidate before installing it:

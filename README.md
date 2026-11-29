@@ -606,18 +606,27 @@ is behind an auth preflight (`gh` must be the repo owner and `npm whoami` must
 succeed):
 
 ```bash
-pnpm release:check   # read-only: auth, branch, sync, version, tag, npm, release
+pnpm release:check          # read-only: auth, branch, sync, version, tag, npm, release
+pnpm release:prepare 1.0.0  # explicit target; bumps package.json/changelog in a PR
+pnpm release:signed         # version from package.json; signed via GitHub Actions
+```
 
-# RC path: the signed provenance workflow, with the `next` dist-tag.
+`release:signed` reads `package.json`, infers the dist-tag (`next` for a
+prerelease, `latest` for stable; override with `--tag`), dispatches
+`publish.yml`, waits for the CI stage and your npm 2FA approval, then tags,
+creates the GitHub release, marks RCs pre-release, and smoke-tests. It never
+publishes locally.
+
+Manual CI staging is still available:
+
+```bash
+VERSION=$(node -p "require('./package.json').version")
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=true
+  -f version="$VERSION" -f dist_tag=next -f dry_run=true
 gh run watch --repo orozcoh/qr-stream
-# green dry run, then the real upload:
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version=1.0.0-rc.2 -f dist_tag=next -f dry_run=false
-
-# The CI job publishes only; finish the tag, GitHub release, and smoke test:
-pnpm release:publish --resume
+  -f version="$VERSION" -f dist_tag=next -f dry_run=false
+pnpm release:publish --resume   # tag, GitHub release, smoke test
 ```
 
 A local upload is the unsigned alternative, with no provenance attestation:
@@ -641,7 +650,11 @@ identity that a laptop does not have.
   for a broken runner, not the normal path.
 - `release:prepare` waits for the deploy run; if GitHub misses the push event,
   it dispatches `deploy.yml` from `main` instead of silently skipping the
-  deploy check.
+  deploy check. It also waits briefly for the release PR's checks to register
+  before watching them.
+- `release:signed` waits for npm approval; the staged version is not
+  installable until you approve it with 2FA. If the wait times out, approve it
+  and run `pnpm release:publish --resume`.
 - For a 2FA account, prefix the local publish with `NPM_OTP=123456`; add
   `--tag next` for an RC (`NPM_OTP=123456 pnpm release:publish --tag next --yes`).
 
