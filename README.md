@@ -172,18 +172,18 @@ transfer because of art.
 
 | Version | Status | React peer | Wire compatibility |
 | --- | --- | --- | --- |
-| `1.0.0-rc.2` | Pre-release (`next`; not `latest`) | `>=18` | Same wire format as rc.1 and `0.2.0`; plaintext ≤1 MiB interops both ways. |
-| `1.0.0-rc.1` | Previous pre-release | `>=18` | Same wire format as rc.2 and `0.2.0`. |
+| `1.0.0-rc.3` | Pre-release (`next`; not `latest`) | `>=18` | Same wire format as rc.2, rc.1 and `0.2.0`; plaintext ≤1 MiB interops both ways. |
+| `1.0.0-rc.2` | Previous pre-release | `>=18` | Same wire format as rc.3, rc.1 and `0.2.0`. |
 | `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
 
-`1.0.0-rc.2` is a release candidate, not the final release. It is published
+`1.0.0-rc.3` is a release candidate, not the final release. It is published
 under the `next` dist-tag; `npm install @orozcoh/qr-stream` still resolves
 `latest` to `0.2.0` until `1.0.0` is published. The notes are the
-[`1.0.0-rc.2` changelog section](CHANGELOG.md#100-rc2--2026-11-28), and the
+[`1.0.0-rc.3` changelog section](CHANGELOG.md#100-rc3--2026-11-29), and the
 release procedure is in [docs/release.md](docs/release.md). The intermediate
 internal milestones never reached npm.
 
-`1.0.0-rc.2` keeps the same wire format and the payload budgets described in
+`1.0.0-rc.3` keeps the same wire format and the payload budgets described in
 [Limits](#limits). An RC stream is readable
 by a `0.2.0` receiver when the plaintext is at most 1 MiB — for encrypted and
 unencrypted transfers alike. The encryption format did not change, but 0.2's
@@ -222,7 +222,7 @@ import { createQrStreamReader } from '@orozcoh/qr-stream';
 
 const reader = createQrStreamReader();
 reader.add(packetBytes);      // 'accepted' | 'duplicate' | 'stale-session' | 'invalid'
-reader.progress();            // { solved, k }
+reader.progress();            // { solved, k, received } — received counts distinct symbols
 reader.sessionId();           // locks to the first stream it sees
 
 const result = await reader.result('optional passphrase');

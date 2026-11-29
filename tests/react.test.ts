@@ -135,9 +135,9 @@ describe('QrStreamReceiver', () => {
   test('reports progress with an accessible value', () => {
     const html = renderToStaticMarkup(createElement(QrStreamReceiver, { decoder: stubDecoder }));
     expect(html).toContain('<progress');
-    expect(html).toContain('0 / 0 blocks');
+    expect(html).toContain('0 / 0 blocks solved · 0 / 0 blocks collected · 0 new frames/s');
     expect(html).toContain('aria-valuetext');
-    expect(html).toContain('0 of 0 blocks, 0 percent');
+    expect(html).toContain('Scanning — 0 of 0 blocks collected, 0 percent');
   });
 
   test('hides camera controls until the browser reports a choice', () => {
@@ -298,13 +298,13 @@ describe('strings', () => {
     { key: 'verified', values: { filename: 'a.json' }, expected: 'a.json — SHA-256 verified' },
     {
       key: 'progress',
-      values: { solved: 3, k: 10, percent: 30, rate: 12 },
-      expected: '3 / 10 blocks · 30% · 12 frames/s',
+      values: { solved: 3, k: 10, received: 7, percent: 30, rate: 12 },
+      expected: '3 / 10 blocks solved · 7 / 10 blocks collected · 12 new frames/s',
     },
     {
       key: 'progressAria',
-      values: { solved: 3, k: 10, percent: 30 },
-      expected: '3 of 10 blocks, 30 percent',
+      values: { solved: 3, k: 10, received: 7, percent: 70, rate: 12 },
+      expected: 'Scanning — 7 of 10 blocks collected, 70 percent',
     },
     {
       key: 'diagnostics',

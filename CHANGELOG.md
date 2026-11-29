@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.3 — 2026-11-29
+
+**Release candidate.** Adds the continuously moving receiver scan bar and the
+signed-publish release tooling. The wire format is unchanged; plaintext streams
+interoperate with rc.2, rc.1, and `0.2.0`.
+
+### Receiver progress
+
+- `reader.progress()` now includes `received`, the count of distinct symbols
+  accepted (duplicates excluded).
+- The receiver bar tracks collection (`received / k`) instead of decoded blocks,
+  so it moves continuously during long scans. Solved blocks and the true rate
+  stay in the text; the bar caps at 99% until `solved === k` because the fountain
+  still needs more than `k` symbols.
 
 ### Release tooling
 

@@ -101,10 +101,10 @@ export interface QrStreamErrorOptions {
 export interface QrStreamReader {
     // (undocumented)
     add(packetBytes: Uint8Array): AddResult;
-    // (undocumented)
     progress(): {
         solved: number;
         k: number;
+        received: number;
     };
     reset(): void;
     result(passphrase?: string): Promise<{

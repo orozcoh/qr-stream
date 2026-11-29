@@ -13,7 +13,7 @@ import { PNG } from 'pngjs';
  */
 interface BuiltCoreReader {
   add(packet: Uint8Array): string;
-  progress(): { solved: number; k: number };
+  progress(): { solved: number; k: number; received: number };
   result(passphrase?: string): Promise<{ data: Uint8Array; meta: { filename: string } } | null>;
 }
 
@@ -88,7 +88,7 @@ test('the sender paints a real QR frame the built reader reassembles', async ({ 
   expect(reader.add(packet)).toBe('accepted');
 
   // The fixture is small enough that a `fast` transfer is a single source block.
-  expect(reader.progress()).toEqual({ solved: 1, k: 1 });
+  expect(reader.progress()).toEqual({ solved: 1, k: 1, received: 1 });
 
   const result = await reader.result();
   expect(result, 'the reader did not complete from a single painted frame').not.toBeNull();

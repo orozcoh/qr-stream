@@ -15,7 +15,7 @@ export interface UseQrStreamReaderOptions {
 }
 
 export interface UseQrStreamReaderResult {
-  progress: { solved: number; k: number };
+  progress: { solved: number; k: number; received: number };
   /** Symbols accepted in the last second — the number the human reads off. */
   solveRate: number;
   result: { data: Uint8Array; meta: StreamMeta } | null;
@@ -55,7 +55,7 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
   const epochRef = useRef(0);
   const finishedRef = useRef(false);
 
-  const [progress, setProgress] = useState({ solved: 0, k: 0 });
+  const [progress, setProgress] = useState({ solved: 0, k: 0, received: 0 });
   const [solveRate, setSolveRate] = useState(0);
   const [result, setResult] = useState<{ data: Uint8Array; meta: StreamMeta } | null>(null);
   const [wrongKey, setWrongKey] = useState(false);
@@ -152,7 +152,7 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
     staleRef.current = 0;
     epochRef.current += 1;
     finishedRef.current = false;
-    setProgress({ solved: 0, k: 0 });
+    setProgress({ solved: 0, k: 0, received: 0 });
     setSolveRate(0);
     setResult(null);
     setWrongKey(false);

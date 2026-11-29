@@ -185,6 +185,6 @@ test('reset clears the error and the wrong-key state', async () => {
   expect(view.result.error).toBeNull();
   expect(view.result.wrongKey).toBe(false);
   expect(view.result.result).toBeNull();
-  expect(view.result.progress).toEqual({ solved: 0, k: 0 });
+  expect(view.result.progress).toEqual({ solved: 0, k: 0, received: 0 });
   view.unmount();
 });

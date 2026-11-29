@@ -87,6 +87,9 @@ test('the service worker precaches the decoder and an offline receive completes'
   );
   expect(delivered).toEqual(Array.from(new TextEncoder().encode(EXPECTED)));
 
-  // The reader solved every source block, so progress reached k / k.
-  await expect(page.locator('.qrs__progress')).toHaveAttribute('aria-valuetext', '1 of 1 blocks, 100 percent');
+  // The reader solved every source block, so the scan bar is complete.
+  await expect(page.locator('.qrs__progress')).toHaveAttribute(
+    'aria-valuetext',
+    'Scanning — 1 of 1 blocks collected, 100 percent',
+  );
 });
