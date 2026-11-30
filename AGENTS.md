@@ -110,7 +110,17 @@ const blob = new Blob([result.bytes], { type: 'image/gif' });
 
 The demo uses the sender's imperative `createExportSnapshot()` handle to export
 the current writer, art, and mapping settings; see `demo/GifExport.tsx`. Its
-single action exports a full-transfer GIF (`K + 25%` frames at 10 fps).
+single action exports a full-transfer GIF (`K + 25%` frames at 10 fps). The
+demo starts at 60% dark clamp with duotone enabled, hides the idle stage until
+**Start stream**, and uses custom file pickers with a red X / green tick and a
+small filename underneath.
+
+## Receiver password
+
+The receiver always renders the password field with an `optional` placeholder.
+`useQrStreamReader` exposes `needsPassphrase`; an encrypted transfer shows
+“Enter file password”, and a wrong attempt adds `wrongKey` without hiding the
+field. Call `retryKey(nextPassphrase)` to try again.
 
 ## Pitfalls
 
@@ -119,16 +129,17 @@ single action exports a full-transfer GIF (`K + 25%` frames at 10 fps).
 - **Precache the WASM for offline use.** A `.wasm` from `node_modules` is not
   cached by default; add `**/*.wasm` to the PWA glob patterns and verify the
   built `sw.js`.
-- **Payload is JSON only and capped.** 1 MiB compressed wire, 8 MiB raw input,
-  8 MiB decoded. A `0.2.0` receiver still caps plaintext at 1 MiB.
+- **The demo targets JSON; the codec is byte-agnostic.** Default budgets are
+  1 MiB compressed wire and 8 MiB raw input; the decoded cap is 8 MiB. A
+  `0.2.0` receiver still caps plaintext at 1 MiB.
 - **No back channel.** The sender loops forever; the human stops it. Failing to
   finish means keep pointing, not error.
 - **One file per transfer.** No resume, history, chat, or two-way stream.
 - **`BarcodeDetector` cannot carry this stream.** Packets are binary; use
   `zxing-wasm` (or a decoder with raw bytes).
-- **Version compatibility.** `1.0.0-rc.2`, `1.0.0-rc.1`, and `0.2.0` share the
-  plaintext wire format; `0.1.x` encrypted streams are incompatible. Update both
-  devices.
+- **Version compatibility.** `1.0.0-rc.3`, `1.0.0-rc.2`, `1.0.0-rc.1`, and
+  `0.2.0` share the plaintext wire format; `0.1.x` encrypted streams are
+  incompatible. Update both devices.
 
 ## Errors
 

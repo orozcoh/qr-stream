@@ -490,9 +490,10 @@ const [settings, setSettings] = useState({
 
 Smooth playback is the only mode: the QR matrix holds for each packet while the
 GIF keeps its own frame clock, so colours move at the GIF's pace instead of the
-stream's. Defaults are clamp 20% (range 10–70), duotone off, and finder/timing
-patterns black. Without a selected GIF the sender streams the normal plain code.
-The picker keeps the GIF on the sender's device; nothing is transmitted.
+stream's. Component defaults are clamp 20% (range 10–70), duotone off, and
+finder/timing patterns black; the demo starts at 60% with duotone on. Without a
+selected GIF the sender streams the normal plain code. The picker keeps the GIF
+on the sender's device; nothing is transmitted.
 
 For a user-uploaded GIF, `art` without a `gif` source is the intended path. The
 panel validates type and size (20 MiB default, `maxGifBytes` to change), shows
@@ -533,7 +534,9 @@ It exports the full transfer (`K + 25%` frames at 10 fps), reads the sender's
 current writer, art, and mapping settings through `QrStreamSender`'s
 `createExportSnapshot()` ref, and downloads the result. The exported GIF
 therefore matches the live preview. The demo starts at 60% dark clamp with
-duotone enabled, and hides the idle sender stage until **Start stream**.
+duotone enabled, hides the idle sender stage until **Start stream**, and shows
+the File and GIF art pickers side by side with a red X / green tick and a small
+filename underneath.
 
 A preview loop with the current art settings:
 
