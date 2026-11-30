@@ -77,6 +77,18 @@ describe('0.2 interop', () => {
     expect(result?.data).toEqual(compressiblePayload);
   });
 
+  test('a no-text 1.0 writer is byte-identical to the frozen 0.2 writer', async () => {
+    const payload = makePayload(4096);
+    const options = { filename: 'same.bin', preset: 'fast' as const, sessionId: SESSION_ID };
+    const legacy = await createLegacyWriter(payload, options);
+    const current = await createQrStreamWriter(payload, {
+      ...options,
+      limits: { maxInputBytes: 1024 * 1024 },
+    });
+
+    expect(await sourcePackets(current)).toEqual(await sourcePackets(legacy));
+  });
+
   test('the 1.0 reader reads a frozen 0.2 writer stream (plain)', async () => {
     const payload = makePayload(4096);
     const writer = await createLegacyWriter(payload, {

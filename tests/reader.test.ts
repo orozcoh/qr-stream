@@ -173,8 +173,9 @@ describe('createQrStreamReader', () => {
     const writer = await createQrStreamWriter(json, {
       filename: 'text.json',
       preset: 'fast',
-      frameText: 'QR Stream transfer — open the QR Stream app to receive',
+      frameText: 'A'.repeat(100),
     });
+    expect(writer.blockSize).toBe(737);
     const reader = createQrStreamReader();
     for (const p of await collect(writer, writer.k)) expect(reader.add(p)).toBe('accepted');
     const result = await reader.result();

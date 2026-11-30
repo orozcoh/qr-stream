@@ -57,6 +57,28 @@ describe('render / decode loopback', () => {
     }
   }, 30_000);
 
+  test('a wire 2 frame survives rasterising and decoding', async () => {
+    const writer = await createQrStreamWriter(new TextEncoder().encode('{"frameText":true}'), {
+      filename: 'text.json',
+      preset: 'fast',
+      frameText: 'QR Stream transfer — open the app',
+    });
+    const iterator = writer.packets();
+    const { value: packet } = await iterator.next();
+    if (packet === undefined) throw new Error('writer produced no packet');
+
+    const matrix = packetToMatrix(packet, writer.version);
+    const decoded = await decode(matrixToRGBA(matrix, 4));
+
+    expect(decoded.length).toBeGreaterThan(0);
+    expect(Array.from(decoded[0] as Uint8Array)).toEqual(Array.from(packet));
+    const parsed = decodePacket(decoded[0] as Uint8Array);
+    expect(parsed?.version).toBe(2);
+    expect(new TextDecoder().decode(parsed?.frameText)).toBe(writer.frameText);
+
+    await iterator.return(undefined);
+  }, 30_000);
+
   test('a maximum-capacity frame still decodes', async () => {
     const writer = await createQrStreamWriter(new Uint8Array(250 * 1024), {
       filename: 'full.json',

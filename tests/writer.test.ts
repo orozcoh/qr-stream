@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { qrCapacity } from '../src/core/capacity';
 import { QrStreamError } from '../src/core/errors';
 import { decodeMeta } from '../src/core/meta';
 import { readVarint } from '../src/core/meta';
@@ -202,6 +203,24 @@ describe('createQrStreamWriter', () => {
     });
     expect(writer.wireVersion).toBe(2);
     expect(writer.blockSize).toBe(737);
+  });
+
+  test('every preset fills the QR capacity at every text length', async () => {
+    for (const preset of Object.keys(PRESETS) as (keyof typeof PRESETS)[]) {
+      const capacity = qrCapacity(PRESETS[preset].version);
+      for (const length of [0, 1, 10, 50, 100]) {
+        const writer = await createQrStreamWriter(new Uint8Array(10), {
+          filename: 'a.json',
+          preset,
+          ...(length > 0 ? { frameText: 'a'.repeat(length) } : {}),
+        });
+        const expectedBlock = capacity - 20 - (length > 0 ? length + 1 : 0);
+        expect(writer.blockSize, `${preset}/${length}`).toBe(expectedBlock);
+
+        const [packet] = await take(writer.packets(), 1);
+        expect((packet as Uint8Array).length, `${preset}/${length}`).toBe(capacity);
+      }
+    }
   });
 
   test('frame text is normalized and truncated before it reaches the packet', async () => {
