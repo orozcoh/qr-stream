@@ -23,6 +23,15 @@ export const PRESETS: Record<PresetName, Preset> = {
 export const HEADER_SIZE = 16;
 
 /**
+ * Largest readable text prefix a wire 2 frame can carry, in UTF-8 bytes.
+ *
+ * This is a byte budget, not a character count: 100 accented letters or emoji
+ * occupy more than 100 bytes and are truncated on a code-point boundary.
+ * ASCII is recommended for the widest decoder compatibility.
+ */
+export const MAX_FRAME_TEXT_BYTES = 100;
+
+/**
  * Header plus CRC-32: the number of bytes a frame spends on framing.
  *
  * @internal
