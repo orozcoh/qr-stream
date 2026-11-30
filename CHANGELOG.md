@@ -16,6 +16,15 @@
 - The demo's Send panel can download an 8-second preview loop or a full-transfer
   GIF using the sender's current art and settings.
 
+### Receiver password prompt
+
+- The receiver keeps the optional password field visible at all times.
+- An encrypted transfer shows “Enter file password” in the warning area instead
+  of reporting a wrong key before the user has entered one.
+- The field and the typed value remain visible through a wrong-key retry.
+- `useQrStreamReader` exposes `needsPassphrase` so headless hosts can match the
+  packaged receiver's behavior.
+
 ## 1.0.0-rc.3 — 2026-11-29
 
 **Release candidate.** Adds the continuously moving receiver scan bar and the

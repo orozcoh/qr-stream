@@ -441,11 +441,15 @@ camera, and always offers a one-tap "switch camera" over the preview. On Android
 where several rear modules are advertised, the wrong one frequently will not
 focus close enough to scan — that button is the fix.
 
+The receiver always shows the password field, with an `optional` placeholder.
+An encrypted transfer prompts `Enter file password`; the same field stays visible
+through retries, and a wrong key adds the mismatch warning without hiding it.
+
 Hooks, when you want your own layout:
 
 ```ts
 useQrStreamWriter({ data, filename, preset, passphrase, limits }) // { writer, error, pending }
-useQrStreamReader({ passphrase, limits })                         // { progress, solveRate, result, wrongKey, stale, error, add, retryKey, reset }
+useQrStreamReader({ passphrase, limits })                         // { progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset }
 useCameraReader({ deviceId, onSymbol, createDecoder, enabled })   // { videoRef, devices, start, stop, error, ... }
 ```
 

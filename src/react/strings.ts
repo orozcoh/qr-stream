@@ -28,6 +28,8 @@ export interface QrStreamStrings {
   passphraseHint: string;
   /** Receiver placeholder for the unlock input. */
   passphraseInput: string;
+  /** Receiver prompt when an encrypted transfer needs a password. */
+  enterPassword: string;
   /** File hint appended to the picker label: `{types}` comes from `accept`. */
   accepts: string;
   fileTypeRejected: string;
@@ -93,7 +95,8 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   passphrase: 'Passphrase',
   optional: '— optional',
   passphraseHint: 'say it aloud, type it on both devices',
-  passphraseInput: 'passphrase',
+  passphraseInput: 'optional',
+  enterPassword: 'Enter file password',
   accepts: '— {types}',
   fileTypeRejected: '{name} is not an accepted file type here.',
   fileTooLarge: 'That file is {kb} KB. The limit is {limit} KB.',
