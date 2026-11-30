@@ -33,6 +33,8 @@
 - Both file pickers use a custom choose button with a red X before selection,
   a green tick after selection, and a small filename underneath.
 - The visible “stays on this device” copy is removed from the GIF picker.
+- The demo starts at 60% dark clamp with duotone enabled.
+- The idle sender stage is hidden until **Start stream**.
 - The demo's GIF export controls are centered under the sender.
 
 ## 1.0.0-rc.3 — 2026-11-29

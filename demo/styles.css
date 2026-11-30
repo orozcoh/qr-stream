@@ -98,6 +98,10 @@ body {
   border-radius: 16px;
 }
 
+.app .qrs__stage[data-empty='true'] {
+  display: none;
+}
+
 .app-export {
   padding: 14px;
   border-top: 1px solid var(--app-border);

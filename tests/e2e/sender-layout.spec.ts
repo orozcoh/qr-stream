@@ -41,3 +41,19 @@ test('the file pickers show selection state and filenames', async ({ page }) => 
   await expect(page.locator('.qrs__filename').filter({ hasText: 'tiny.json' })).toBeVisible();
   await expect(page.locator('.qrs__filename').filter({ hasText: 'art.gif' })).toBeVisible();
 });
+
+test('the idle sender hides the stage and starts at 60% duotone', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('send').click();
+
+  const stage = page.locator('.qrs__stage');
+  await expect(stage).toBeHidden();
+  await expect(page.locator('.qrs__art input[type="range"]')).toHaveValue('60');
+  await expect(page.locator('.qrs__art input[type="checkbox"]').first()).toBeChecked();
+
+  await page.locator('.qrs__settings input[type="file"]:not([accept])').setInputFiles(PAYLOAD);
+  const start = page.getByRole('button', { name: /start stream/i });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(stage).toBeVisible();
+});

@@ -532,7 +532,8 @@ The demo wires this into its **Send** panel as a single **Download GIF** action.
 It exports the full transfer (`K + 25%` frames at 10 fps), reads the sender's
 current writer, art, and mapping settings through `QrStreamSender`'s
 `createExportSnapshot()` ref, and downloads the result. The exported GIF
-therefore matches the live preview.
+therefore matches the live preview. The demo starts at 60% dark clamp with
+duotone enabled, and hides the idle sender stage until **Start stream**.
 
 A preview loop with the current art settings:
 
