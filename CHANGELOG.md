@@ -51,7 +51,8 @@ older receiver compatibility promise.
 - The receiver password field drops its visible title; the placeholder is now
   `Passphrase (optional)`. The label stays visually hidden for screen readers.
 - The receiver's redundant **Switch camera** button is removed; the camera
-  picker handles switching.
+  picker handles switching. The `switchCamera` and `switching` string keys are
+  removed, so hosts that override them must drop those overrides.
 - The art checkboxes are now simply **Duotone** and **Black tracking patterns**.
 - Closing the demo modal no longer resets the sender or receiver form; the
   stream and camera stop while the components stay mounted. The demo's modal no

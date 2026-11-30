@@ -1,8 +1,9 @@
 # qr-stream
 
-Move a JSON file between two devices with **no network, no pairing, no NFC, no
+Move a file between two devices with **no network, no pairing, no NFC, no
 Bluetooth**. One screen animates a sequence of QR codes; the other device's
-camera reads them and rebuilds the file.
+camera reads them and rebuilds the file. The demo uses JSON; the codec is
+byte-agnostic.
 
 This is a library plus a demo PWA. The codec is DOM-free and runs in Node, so
 the reliability claims below are proven by tests rather than by hoping.
@@ -425,12 +426,14 @@ const createDecoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.
   maxBytes={512 * 1024}                    // optional tighter cap
   limits={{ maxInputBytes: 1024 * 1024 }}  // optional tighter budget
   frameText="QR Stream transfer — open the app" // optional public label; wire 2
+  active={isOpen}                          // stop when a modal closes; keep the form
   strings={{ start: 'Start' }}             // any label is translatable
   formatError={(error) => t(`error.${error.code}`)}
 />
 
 <QrStreamReceiver
   decoder={createDecoder}
+  enabled={isOpen}                         // release the camera when closed
   formatError={(error) => t(`error.${error.code}`)}
   onComplete={(data, filename) => save(data, filename)}
 />

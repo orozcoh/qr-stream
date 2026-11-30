@@ -1,6 +1,6 @@
 ---
 name: qr-stream
-description: Build offline one-way file transfer between two devices with animated QR codes using @orozcoh/qr-stream. Use for React senders/receivers, camera scanning, offline PWA setup, the optional zxing-wasm decoder, GIF module art, and GIF export.
+description: Build offline one-way file transfer between two devices with animated QR codes using @orozcoh/qr-stream. Use for React senders/receivers, camera scanning, offline PWA setup, the optional zxing-wasm decoder, GIF module art, GIF export, and optional readable frame labels.
 license: MIT
 ---
 
@@ -57,9 +57,9 @@ that render raw bytes show the prose before the binary. It is limited to 100
 UTF-8 bytes, costs payload (about 14% more frames at `fast`), and is not
 encrypted or authenticated. Empty or omitted keeps the wire 1 layout.
 
-Payloads are JSON only. The UI pre-checks the raw cap; the writer enforces the
-wire cap. The receiver completes when the fountain decodes, not when the last
-frame is shown.
+The demo targets JSON; the codec is byte-agnostic. The UI pre-checks the raw
+cap; the writer enforces the wire cap. The receiver completes when the fountain
+decodes, not when the last frame is shown.
 
 ## Custom modal and custom controls
 
@@ -87,6 +87,9 @@ const [settings, setSettings] = useState({
 - `settings` makes the mapping controlled; render your own slider/checkboxes.
 - If a dev needs to replace the entire sender UI, use the hooks + low-level
   renderer; do not fork the component.
+- If the dialog stays mounted, pass `active={open}` to the sender and
+  `enabled={open}` to the receiver. Closing stops the stream and camera but keeps
+  the form and reader state.
 
 ## GIF art
 

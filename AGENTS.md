@@ -43,9 +43,9 @@ const decoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.wasm' 
 <QrStreamReceiver decoder={decoder} onComplete={(data, filename) => save(data, filename)} />
 ```
 
-`frameText` is the optional public label a generic scanner shows before the
-binary. Empty or omitted keeps the wire 1 layout; a non-empty value selects
-wire 2 and requires a rc.4+ receiver.
+`frameText` is the optional public label a scanner that renders raw bytes shows
+before the binary. Empty or omitted keeps the wire 1 layout; a non-empty value
+selects wire 2 and requires a rc.4+ receiver.
 
 For a dialog that stays mounted, pass `active={open}` to the sender and
 `enabled={open}` to the receiver. Closing stops the stream and camera but keeps
