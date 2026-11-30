@@ -53,6 +53,7 @@ export const SSR_SENDER_KEYS = [
   'start',
   'file',
   'accepts',
+  'selectFile',
   'density',
   'densityOption',
   'passphrase',

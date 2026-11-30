@@ -159,6 +159,31 @@ const CSS = `
   cursor: pointer;
 }
 
+:where(.qrs__file-button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+:where(.qrs__file-button:hover) { border-color: var(--qrs-muted); }
+
+:where(.qrs__file-state) {
+  font-size: 16px;
+  line-height: 1;
+}
+
+:where(.qrs__filename) {
+  overflow: hidden;
+  color: var(--qrs-muted);
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 :where(.qrs__range) {
   width: 100%;
   accent-color: var(--qrs-accent);

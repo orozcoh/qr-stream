@@ -32,6 +32,8 @@ export interface QrStreamStrings {
   enterPassword: string;
   /** File hint appended to the picker label: `{types}` comes from `accept`. */
   accepts: string;
+  /** Label of the custom file-picker button. */
+  selectFile: string;
   fileTypeRejected: string;
   fileTooLarge: string;
   densityOption: string;
@@ -98,6 +100,7 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   passphraseInput: 'optional',
   enterPassword: 'Enter file password',
   accepts: '— {types}',
+  selectFile: 'Choose file',
   fileTypeRejected: '{name} is not an accepted file type here.',
   fileTooLarge: 'That file is {kb} KB. The limit is {limit} KB.',
   densityOption: '{name} — v{version}',

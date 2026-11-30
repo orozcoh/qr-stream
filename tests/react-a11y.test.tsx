@@ -549,7 +549,7 @@ test('keyboard: the sender exposes its controls in DOM order with labels', async
 
   expect(await tabOrder(4)).toEqual([
     'button:Start stream',
-    'input:File',
+    'button:Choose file',
     'select:Density',
     'input:Passphrase — optional',
   ]);
@@ -618,8 +618,8 @@ test('keyboard: receiver camera, zoom, and unlock controls are reachable in DOM 
 test('every form control is associated with a non-empty label', async () => {
   h.writer.writer = { k: 40 };
   const idle = await render(createElement(QrStreamSender, { accept: '.json' }));
-  const idleControls = [...idle.querySelectorAll('input, select')];
-  expect(idleControls.length).toBe(3);
+  const idleControls = [...idle.querySelectorAll('input:not([type="file"]), select')];
+  expect(idleControls.length).toBe(2);
 
   for (const control of idleControls) {
     const labels = (control as HTMLInputElement).labels;

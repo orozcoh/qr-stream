@@ -343,6 +343,7 @@ export interface QrStreamStrings {
     saveFile: string;
     // (undocumented)
     scanning: string;
+    selectFile: string;
     speed: string;
     // (undocumented)
     stale: string;
