@@ -49,8 +49,13 @@ precache it and verify the built service worker contains it.
 ```tsx
 import { QrStreamSender } from '@orozcoh/qr-stream/react';
 
-<QrStreamSender accept=".json" />
+<QrStreamSender accept=".json" frameText="QR Stream transfer — open the app" />
 ```
+
+`frameText` is an optional public label at the start of every frame, so a normal
+QR scanner shows prose before the binary. It is limited to 100 UTF-8 bytes,
+costs payload (about 12% more frames at `fast`), and is not encrypted or
+authenticated. Empty or omitted keeps the wire 1 layout.
 
 Payloads are JSON only. The UI pre-checks the raw cap; the writer enforces the
 wire cap. The receiver completes when the fountain decodes, not when the last
@@ -154,8 +159,9 @@ frames; `encodeGif` accepts any frame iterable.
 - **Secure context is mandatory for the camera.** HTTPS or localhost.
 - **Caps.** 1 MiB compressed wire, 8 MiB raw input, 8 MiB decoded. Older `0.2.0`
   receivers still cap encrypted plaintext at 1 MiB.
-- **Version compatibility.** `1.0.0-rc.2`, `1.0.0-rc.1`, and `0.2.0` interoperate
-  for plaintext; `0.1.x` encrypted streams are incompatible. Update both devices.
+- **Version compatibility.** `1.0.0-rc.4` reads wire 1 and wire 2. Wire 1 (no
+  `frameText`) interoperates with rc.3, rc.2, rc.1, and `0.2.0`; wire 2 needs
+  rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both devices.
 - **One file per transfer.** No resume across reload, history, chat, or two-way.
 - **GIF clamp.** High clamp and duotone look better but reduce contrast; the
   camera is the final judge.
@@ -176,7 +182,8 @@ GIF, and payload failures have their own codes (`CAMERA_*`, `DECODER_FAILED`,
 
 ## Do not
 
-- Change the wire format or packet layout to solve a UI problem.
+- Change the wire format or packet layout without a version bump, a design doc,
+  and a frozen fixture.
 - Add a decoder dependency to `/browser` without keeping it optional.
 - Assume a receiver can acknowledge frames.
 - Rely on camera or `ImageDecoder` support in Node or CI; use the loopback

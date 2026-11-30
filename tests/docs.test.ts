@@ -30,6 +30,7 @@ describe('integration guide', () => {
   test('covers the headless lifecycle, limits, and error recovery', () => {
     const terms = [
       'writer.version',
+      'frameText',
       'enabled',
       'start()',
       'stop()',

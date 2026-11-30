@@ -39,9 +39,13 @@ import { createZXingDecoder } from '@orozcoh/qr-stream/browser/zxing';
 
 const decoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.wasm' });
 
-<QrStreamSender accept=".json" />
+<QrStreamSender accept=".json" frameText="QR Stream transfer — open the app" />
 <QrStreamReceiver decoder={decoder} onComplete={(data, filename) => save(data, filename)} />
 ```
+
+`frameText` is the optional public label a generic scanner shows before the
+binary. Empty or omitted keeps the wire 1 layout; a non-empty value selects
+wire 2 and requires a rc.4+ receiver.
 
 Copy `zxing_reader.wasm` from `node_modules/zxing-wasm/reader/` into `public/`, or
 import it with your bundler's `?url` support. The decoder is not shipped by this
@@ -137,9 +141,10 @@ field. Call `retryKey(nextPassphrase)` to try again.
 - **One file per transfer.** No resume, history, chat, or two-way stream.
 - **`BarcodeDetector` cannot carry this stream.** Packets are binary; use
   `zxing-wasm` (or a decoder with raw bytes).
-- **Version compatibility.** `1.0.0-rc.3`, `1.0.0-rc.2`, `1.0.0-rc.1`, and
-  `0.2.0` share the plaintext wire format; `0.1.x` encrypted streams are
-  incompatible. Update both devices.
+- **Version compatibility.** `1.0.0-rc.4` reads wire 1 and wire 2. Wire 1 (no
+  `frameText`) is shared with rc.3, rc.2, rc.1, and `0.2.0`; wire 2 requires
+  rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both
+  devices.
 
 ## Errors
 
@@ -163,7 +168,8 @@ pnpm build
 pnpm demo:build
 ```
 
-Keep `src/core` DOM-free, keep the wire format unchanged, and run `pnpm api:check`
-after public API changes. Read [README.md](README.md),
-[docs/integration.md](docs/integration.md), and [examples/](examples/) for the
-full surface.
+Keep `src/core` DOM-free and run `pnpm api:check` after public API changes. A
+wire-format change requires a version bump, a design doc, and a frozen fixture;
+read `docs/wire-format.md` before touching the packet layout. Read
+[README.md](README.md), [docs/integration.md](docs/integration.md), and
+[examples/](examples/) for the full surface.

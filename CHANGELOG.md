@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.4 — 2026-11-30
+
+**Release candidate.** Adds optional frame text (wire 2), GIF export, and the
+receiver password prompt. Streams without frame text remain wire 1 and keep the
+older receiver compatibility promise.
+
+### Frame text (wire 2)
+
+- `createQrStreamWriter` accepts `frameText`; `QrStreamSender` renders a public
+  message input and accepts the prop.
+- Up to 100 UTF-8 bytes at byte 0, followed by a NUL and the normal packet. The
+  frame still fills the QR capacity, so the QR version and density do not
+  change; the payload shrinks by the text length plus one byte.
+- Empty or omitted → wire 1, byte-for-byte. A no-text stream stays readable by
+  rc.3/rc.2/rc.1/`0.2.0` receivers.
+- The reader reads wire 1 and wire 2. `MAX_SOURCE_BLOCKS` is recomputed for the
+  737-byte worst-case block (1424).
+- The text is public and unauthenticated: outside the GCM AAD and the payload
+  SHA-256. Hosts must present it as a label, not a trusted instruction.
+- The wire layout is documented in `docs/wire-format.md`.
 
 ### GIF export
 

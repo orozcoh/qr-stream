@@ -54,8 +54,8 @@ no pairing, and no back channel. The sender loops until a human stops it.
 
 ### What a normal QR scanner sees
 
-Each frame is a standard QR code (ISO/IEC 18004, byte mode, ECC L), but its payload
-is a custom binary packet, not a URL or text:
+By default, each frame is a standard QR code (ISO/IEC 18004, byte mode, ECC L)
+carrying a custom binary packet, not a URL or text:
 
 ```text
 "QS" | version | flags | sessionId | symbolIdx | K | blockSize | payloadLen | payload | CRC-32
@@ -66,6 +66,18 @@ garbled text, or offer no action. `BarcodeDetector` is not enough: it exposes on
 `rawValue` as a string, and a binary packet is not valid UTF-8. This repository
 measured it finding a frame and returning an empty string. A decoder that returns
 raw bytes, such as ZXing, can extract the packet.
+
+If the sender sets `frameText`, the stream switches to **wire 2** and every frame
+starts with up to 100 readable UTF-8 bytes before the binary:
+
+```text
+"QR Stream transfer — open the app" | 0x00 | "QS" | version | ... | CRC-32
+```
+
+A generic scanner then shows the prose first and the XOR data after it. The label
+is public and unauthenticated, and it costs payload: at `fast`, 100 bytes is
+about 12% more frames. Empty text keeps the wire 1 layout byte-for-byte, so a
+no-text stream remains readable by older receivers.
 
 One packet is one symbol, not the file. The first frames carry the source blocks
 (block 0 carries the metadata), but the rest of the payload is spread across later
@@ -102,7 +114,8 @@ file bytes
   → varint(metaLen) ‖ metadata ‖ wire bytes
   → K equal blocks of blockSize
   → systematic LT symbols: 0..K−1 raw, K.. XOR combinations
-  → packet: header ‖ payload ‖ CRC-32
+  → packet: header ‖ payload ‖ CRC-32 (wire 1)
+            or text ‖ 0x00 ‖ header ‖ payload ‖ CRC-32 (wire 2)
   → QR byte mode, fixed version, ECC L
   → screen at the preset's fps
 ```
@@ -133,7 +146,7 @@ PBKDF2 salt, AES-GCM nonce, and iteration count.
 | --- | --- |
 | Optical transport | Screen → camera; no network, pairing, NFC, or Bluetooth |
 | QR code | ISO/IEC 18004 byte mode; `qrcode-generator`; versions 20–40; ECC L; one fixed version per stream |
-| Framing | 16-byte header (`QS` magic, session, symbol index, K, block size); CRC-32 (IEEE 802.3) per frame |
+| Framing | 16-byte header (`QS` magic, session, symbol index, K, block size); optional 1–100-byte text prefix (wire 2); CRC-32 (IEEE 802.3) per frame |
 | Fountain code | Systematic Luby Transform; `splitmix32`; degree uniform over `1..K`; GF(2) peeling + Gaussian elimination; ~1.75× overhead |
 | Compression | gzip / DEFLATE through `CompressionStream` and `DecompressionStream`; only when smaller |
 | Encryption | AES-256-GCM; the compressed payload is encrypted once, not per block |
@@ -161,7 +174,8 @@ because a repair symbol is the XOR of several ciphertext blocks; per-block nonce
 would make fountain decoding depend on decryption and deadlock. Decryption happens
 after the fountain has reassembled the ciphertext. A wrong passphrase is reported
 as a wrong key and can be retried without rescanning; SHA-256 is the final
-correctness gate.
+correctness gate. The optional frame text is **not** encrypted: it is a public
+label, outside the AAD and outside the passphrase.
 
 Encryption protects against a bystander recording the screen. It does not protect
 against a weak spoken passphrase (a three-word phrase is crackable offline), does
@@ -318,22 +332,24 @@ transfer because of art.
 
 | Version | Status | React peer | Wire compatibility |
 | --- | --- | --- | --- |
-| `1.0.0-rc.3` | Pre-release (`next`; not `latest`) | `>=18` | Same wire format as rc.2, rc.1 and `0.2.0`; plaintext ≤1 MiB interops both ways. |
-| `1.0.0-rc.2` | Previous pre-release | `>=18` | Same wire format as rc.3, rc.1 and `0.2.0`. |
-| `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
+| `1.0.0-rc.4` | Pre-release (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.3` | Previous pre-release | `>=18` | Wire 1 only; same as rc.2, rc.1 and `0.2.0`. |
+| `1.0.0-rc.2` | Previous pre-release | `>=18` | Wire 1 only; same as rc.3, rc.1 and `0.2.0`. |
+| `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 wire 1 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
 
-`1.0.0-rc.3` is a release candidate, not the final release. It is published
+`1.0.0-rc.4` is a release candidate, not the final release. It is published
 under the `next` dist-tag; `npm install @orozcoh/qr-stream` still resolves
 `latest` to `0.2.0` until `1.0.0` is published. The notes are the
-[`1.0.0-rc.3` changelog section](CHANGELOG.md#100-rc3--2026-11-29), and the
+[`1.0.0-rc.4` changelog section](CHANGELOG.md#100-rc4--2026-11-30), and the
 release procedure is in [docs/release.md](docs/release.md). The intermediate
 internal milestones never reached npm.
 
-`1.0.0-rc.3` keeps the same wire format and the payload budgets described in
-[Limits](#limits). An RC stream is readable
-by a `0.2.0` receiver when the plaintext is at most 1 MiB — for encrypted and
-unencrypted transfers alike. The encryption format did not change, but 0.2's
-1 MiB plaintext cap still applies to any encrypted stream it receives. Set
+`1.0.0-rc.4` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
+compatibility described in [Limits](#limits): it is readable by a `0.2.0`
+receiver when the plaintext is at most 1 MiB, for encrypted and unencrypted
+transfers alike. A stream with `frameText` is wire 2 and requires rc.4 or newer.
+The encryption format did not change, but 0.2's 1 MiB plaintext cap still
+applies to any encrypted stream it receives. Set
 `limits: { maxInputBytes: 1024 * 1024 }` on the sender if every transfer must
 stay readable by an older device. See
 [Limits and version compatibility](docs/integration.md#5-limits-and-version-compatibility).
@@ -353,11 +369,14 @@ const writer = await createQrStreamWriter(bytes, {
   filename: 'report.json',
   preset: 'balanced',          // 'fast' | 'balanced' | 'dense' | 'extreme'
   passphrase: 'optional',      // omit for a clear transfer
+  frameText: 'optional',       // public label at the start of every frame; wire 2
 });
 
 writer.k;            // number of source blocks
 writer.blockSize;    // bytes per frame
 writer.version;      // QR version the preset encoded into every packet
+writer.wireVersion;  // 1 without frame text, 2 with it
+writer.frameText;    // normalized label actually carried ('' on wire 1)
 writer.wireBytes;    // compressed body before encryption; equals meta.wireLen
 writer.payloadBytes; // varint + metadata + wire body (and GCM tag when encrypted)
 writer.packets();    // infinite async generator of packet bytes (low-level use)
@@ -405,6 +424,7 @@ const createDecoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.
   accept=".json"                           // optional; omitted accepts any file
   maxBytes={512 * 1024}                    // optional tighter cap
   limits={{ maxInputBytes: 1024 * 1024 }}  // optional tighter budget
+  frameText="QR Stream transfer — open the app" // optional public label; wire 2
   strings={{ start: 'Start' }}             // any label is translatable
   formatError={(error) => t(`error.${error.code}`)}
 />
@@ -721,10 +741,10 @@ fails, start with
 
 | Preset | QR version | Bytes/frame | Default fps | Blocks for 1 MiB |
 |---|---|---|---|---|
-| `fast` | 20 | 838 | 15 | ~1252 |
-| `balanced` | 25 | 1253 | 12 | ~838 |
-| `dense` | 30 | 1712 | 10 | ~614 |
-| `extreme` | 40 | 2933 | 6 | ~358 |
+| `fast` | 20 | 838 | 15 | ~1252 no text / ~1424 with 100 B text |
+| `balanced` | 25 | 1253 | 12 | ~838 / ~911 |
+| `dense` | 30 | 1712 | 10 | ~614 / ~652 |
+| `extreme` | 40 | 2933 | 6 | ~358 / ~371 |
 
 All presets use error-correction level **L**. Every frame carries a CRC-32, so a
 misread frame is dropped and becomes an erasure the fountain code absorbs;
@@ -926,15 +946,17 @@ subpath exports are checked statically against the tarball.
   the writer, and `limits.maxWireBytes` / `limits.maxDecodedBytes` on the
   reader, may lower a default but never raise it. A limit that is not a positive
   integer at or below the hard ceiling is rejected with `INVALID_ARGUMENT`.
-- **0.2 interop:** the wire format and encryption format are unchanged. A 1.0
-  stream is readable by a 0.2 receiver for plaintext up to 1 MiB, encrypted or
-  not — 0.2 still enforces its 1 MiB plaintext cap on encrypted input. For a
-  mixed-version fleet, opt down with `limits: { maxInputBytes: 1024 * 1024 }`
-  on the sender.
+- **0.2 interop:** a no-text 1.0 stream is wire 1 and keeps the encryption
+  format, so a 0.2 receiver reads it for plaintext up to 1 MiB, encrypted or
+  not — 0.2 still enforces its 1 MiB plaintext cap on encrypted input. A stream
+  with `frameText` is wire 2 and needs a 1.0 rc.4+ receiver. For a mixed-version
+  fleet, leave `frameText` empty and opt down with
+  `limits: { maxInputBytes: 1024 * 1024 }` on the sender.
 - **1 MiB on the wire is minutes, not seconds.** At the `fast` preset an
   incompressible megabyte is K = 1252 blocks, roughly 146 seconds of scanning at
-  1.75x overhead. JSON compresses 3-8x, so a typical 1 MiB document finishes in
-  15-30 seconds. The sender shows the estimate once the file is loaded.
+  1.75x overhead. A 100-byte frame text raises K to 1424, about 12% longer. JSON
+  compresses 3-8x, so a typical 1 MiB document finishes in 15-30 seconds. The
+  sender shows the estimate once the file is loaded.
 - Encryption protects against a bystander recording the screen. It does not
   protect against a weak passphrase: a spoken three-word phrase is crackable
   offline in about a day. Six words or a random passphrase.

@@ -1,18 +1,20 @@
 # Migrating from 0.2 to 1.0
 
-The **wire format did not change**. A 1.0 build reads every legal 0.2 stream, and a
-0.2 receiver can read a 1.0 stream when the plaintext is at most 1 MiB (or when
-the sender opts down with `limits: { maxInputBytes: 1024 * 1024 }`).
+The **wire format gained an opt-in version 2** for frame text. A 1.0 build reads
+every legal 0.2 stream and both wire versions. A 1.0 stream with no frame text
+is wire 1 and a 0.2 receiver can read it when the plaintext is at most 1 MiB (or
+when the sender opts down with `limits: { maxInputBytes: 1024 * 1024 }`). A 1.0
+stream with frame text is wire 2 and is not readable by 0.2 or rc.3 receivers.
 
-**RC status:** this guide targets `1.0.0-rc.1`, which will be published under
-the `next` dist-tag (publication pending); `latest` stays on `0.2.0` until the
-final `1.0.0` publish.
+**RC status:** this guide targets `1.0.0-rc.4`, which will be published under
+the `next` dist-tag; `latest` stays on `0.2.0` until the final `1.0.0` publish.
 
 The **API did change**. There are no aliases, deprecation shims, or dual error
 surfaces: 0.2 called the old names, 1.0 calls the new ones. This page is the
 complete list of things a 0.2 host has to touch. The current package version and
 its compatibility row are in the [README](../README.md#version-compatibility).
 
+- [Frame text is opt-in (wire 2)](#frame-text-is-opt-in-wire-2)
 - [Errors: one typed surface](#errors-one-typed-surface)
 - [Low-level helpers are internal](#low-level-helpers-are-internal)
 - [Limits: 8 MiB raw, 1 MiB wire, 8 MiB decoded](#limits-8-mib-raw-1-mib-wire-8-mib-decoded)
@@ -23,6 +25,17 @@ its compatibility row are in the [README](../README.md#version-compatibility).
 - [The decoder now requires `wasmUrl`](#the-decoder-now-requires-wasmurl)
 - [`WrongKeyError` moved](#wrongkeyerror-moved)
 - [Migration checklist](#migration-checklist)
+
+## Frame text is opt-in (wire 2)
+
+Setting `frameText` on the writer or the React sender puts up to 100 bytes of
+readable text at the start of every frame and switches the stream to wire 2.
+This is the only wire-format change in 1.0. A 1.0 receiver reads wire 1 and wire
+2; a 0.2 or rc.3 receiver reads only wire 1. Leave `frameText` empty for a
+mixed-version deployment.
+
+The text is public and unauthenticated. See the [wire format](./wire-format.md)
+for the layout and the security notes.
 
 ## Errors: one typed surface
 
