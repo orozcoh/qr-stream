@@ -308,7 +308,7 @@ const CSS = `
   grid-area: 1 / 1;
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1 / 1;
   background: #000;
   border-radius: 10px;
   object-fit: cover;

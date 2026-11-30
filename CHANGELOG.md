@@ -58,6 +58,7 @@ older receiver compatibility promise.
   longer auto-focuses the passphrase field.
 - The sender's **Start stream** button shows “Preparing…” only after a click, not
   while a keystroke rebuilds the writer.
+- The receiver camera preview is square (1:1) instead of 4:3, matching the QR.
 
 ### Demo polish
 
