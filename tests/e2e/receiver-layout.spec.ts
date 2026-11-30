@@ -24,8 +24,9 @@ test('the camera picker matches the receiver input width', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('receive').click();
 
-  const camera = page.getByLabel('Camera');
-  const password = page.locator('input[type="password"]');
+  const dialog = page.locator('dialog.app-modal[open]');
+  const camera = dialog.getByLabel('Camera');
+  const password = dialog.locator('input[type="password"]');
   await expect(camera).toBeVisible();
   await expect(password).toBeVisible();
 

@@ -45,7 +45,7 @@ test('the sender paints a real QR frame the built reader reassembles', async ({ 
 
   await page.goto('/');
   await page.getByTestId('send').click();
-  await expect(page.locator('dialog.app-modal')).toBeVisible();
+  await expect(page.locator('dialog.app-modal[open]')).toBeVisible();
 
   // The demo's stage is min(70vw, 420px, 50dvh). Widen it so the painted bitmap
   // has more pixels per module than the viewport would give: the Node decoder
