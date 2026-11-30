@@ -66,6 +66,7 @@
     "demo:build": "vite build --config demo/vite.config.ts",
     "demo:preview": "vite preview --config demo/vite.config.ts",
     "demo:dev": "vite --config demo/vite.config.ts",
+    "preview:tailscale": "node scripts/preview-tailscale.mjs",
     "examples:build": "vite build --config examples/vite.config.ts",
     "docs:build": "typedoc",
     "deploy": "wrangler deploy",
