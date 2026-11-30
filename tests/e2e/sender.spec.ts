@@ -45,7 +45,7 @@ test('the sender paints a real QR frame the built reader reassembles', async ({ 
 
   await page.goto('/');
   await page.getByTestId('send').click();
-  await expect(page.locator('dialog.app-modal')).toBeVisible();
+  await expect(page.locator('dialog.app-modal[open]')).toBeVisible();
 
   // The demo's stage is min(70vw, 420px, 50dvh). Widen it so the painted bitmap
   // has more pixels per module than the viewport would give: the Node decoder
@@ -53,7 +53,7 @@ test('the sender paints a real QR frame the built reader reassembles', async ({ 
   await page.addStyleTag({ content: '.qrs__stage { width: 840px !important; }' });
 
   // The art panel adds a second file input; the settings one is the payload.
-  await page.locator('.qrs__settings input[type="file"]').setInputFiles(FIXTURE);
+  await page.locator('.qrs__settings input[type="file"]:not([accept])').setInputFiles(FIXTURE);
   await page.locator('.qrs__select').selectOption('fast');
 
   const start = page.getByRole('button', { name: /start stream/i });

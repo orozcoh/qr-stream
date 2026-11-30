@@ -169,6 +169,34 @@ describe('createQrStreamReader', () => {
     await expect(pending).resolves.toBeNull();
   });
 
+  test('reconstructs a wire 2 stream with 100 bytes of text', async () => {
+    const writer = await createQrStreamWriter(json, {
+      filename: 'text.json',
+      preset: 'fast',
+      frameText: 'A'.repeat(100),
+    });
+    expect(writer.blockSize).toBe(737);
+    const reader = createQrStreamReader();
+    for (const p of await collect(writer, writer.k)) expect(reader.add(p)).toBe('accepted');
+    const result = await reader.result();
+    expect(new TextDecoder().decode(result?.data)).toBe(new TextDecoder().decode(json));
+  });
+
+  test('a wire 2 stream does not disturb an existing wire 1 session', async () => {
+    const v1 = await createQrStreamWriter(json, { filename: 'a.json', preset: 'fast', sessionId: 31 });
+    const v2 = await createQrStreamWriter(json, {
+      filename: 'a.json',
+      preset: 'fast',
+      sessionId: 31,
+      frameText: 'hi',
+    });
+    const [first] = await collect(v1, 1);
+    const [second] = await collect(v2, 1);
+    const reader = createQrStreamReader();
+    expect(reader.add(first as Uint8Array)).toBe('accepted');
+    expect(reader.add(second as Uint8Array)).toBe('invalid');
+  });
+
   test('the default reader accepts a payload above the legacy 1 MiB cap', async () => {
     const record = { name: 'repeated row', values: [1, 2, 3] };
     const size = JSON.stringify(record).length;

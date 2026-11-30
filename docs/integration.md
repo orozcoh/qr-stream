@@ -24,6 +24,7 @@ Related: [API reference](https://orozcoh.github.io/qr-stream/),
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
 | `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | No canvas |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the `ImageDecoder`-based GIF module source. | Yes |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | No |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`. | Yes |
 
@@ -52,6 +53,7 @@ const writer = await createQrStreamWriter(bytes, {
   filename: 'report.json',
   preset: 'balanced', // 'fast' | 'balanced' | 'dense' | 'extreme'
   // passphrase: 'spoken aloud', // omit for a clear transfer
+  // frameText: 'QR Stream transfer — open the QR Stream app', // optional, wire 2
 });
 
 const canvas = document.querySelector('canvas')!;
@@ -88,6 +90,40 @@ For a packet source you generate yourself, the low-level form still exists:
 renderQrStream({ packets: myPackets, version: 25, fps: 10, canvas });
 ```
 
+### Optional public frame text
+
+`frameText` puts a readable label at the start of every frame. Scanners that
+render raw bytes show the prose before the binary:
+
+```ts
+const writer = await createQrStreamWriter(bytes, {
+  filename: 'report.json',
+  preset: 'balanced',
+  frameText: 'QR Stream transfer — open the QR Stream app to receive',
+});
+
+writer.frameText; // normalized, at most 100 UTF-8 bytes
+writer.wireVersion; // 2
+```
+
+- Empty or omitted keeps the wire 1 layout byte-for-byte, and older receivers
+  still read it.
+- 1–100 UTF-8 bytes. Every byte comes out of the payload, not the QR density:
+  at `fast`, a 100-byte label costs about 14% more frames.
+- The text is public and unauthenticated. It is outside the passphrase and is
+  not covered by AES-GCM or the payload SHA-256. Never put a secret in it.
+- Controls, bidi controls, invisible format characters, and line separators are
+  replaced with spaces; the result is truncated on a code-point boundary. ASCII
+  is the safest choice.
+- The packaged sender renders an input for it; a host can also set the prop:
+
+```tsx
+<QrStreamSender frameText="QR Stream transfer — open the QR Stream app" />
+```
+
+For a modal that stays mounted, pass `active={isOpen}`. Closing the modal stops
+the stream and keeps the selected file and settings; starting again is a click.
+
 ### Fixed-size stage
 
 The canvas is sized to an **integer** module scale on every frame. Fractional
@@ -119,6 +155,92 @@ and **clears the canvas**. A stopped controller must not leave a scannable frame
 on screen — with `k === 1`, the last frame carries the whole file. `pause()` is
 different: it freezes the current frame for inspection. Call `stop()` on
 unmount, and when the host switches files, density, or passphrase.
+
+## Exporting a GIF
+
+GIF export is a presentation feature: it writes the same packets and QR frames
+as the live sender. The wire format and receiver are unchanged. It lives in
+`@orozcoh/qr-stream/gif-export`, which is DOM-free and runs in Node, a worker, or
+a browser. Install the optional encoder peer first:
+
+```bash
+npm install gifenc
+```
+
+### Preview loop with art
+
+`createGifArt` is the browser art decoder. `encodeQrStreamGif` is the
+convenience encoder; `durationSeconds` is a minimum when art-loop alignment is on.
+
+```ts
+import { createQrStreamWriter } from '@orozcoh/qr-stream';
+import { createGifArt } from '@orozcoh/qr-stream/gif';
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const writer = await createQrStreamWriter(bytes, {
+  filename: 'report.json',
+  preset: 'balanced',
+});
+const art = await createGifArt('/stamp.gif', {
+  size: writer.version * 4 + 17,
+});
+
+const preview = await encodeQrStreamGif({
+  writer,
+  art,
+  artOptions: { maxDarkLuma: 0.4, duotone: true },
+  durationSeconds: 8,
+  fps: 10,
+  scale: 4,
+});
+```
+
+The exporter defaults `alignArtLoop` to `true`. It extends the frame count to the
+next whole art period, so the GIF loops without an art discontinuity. The result
+reports the effective `frameCount`, `durationMs`, `artLoops`, and
+`alignedToArt`. Set `alignArtLoop: false` for an exact duration and a hard cut.
+
+### Transfer loop
+
+For a looping transfer, include the source symbols plus a repair margin. Use
+`1.25 × K` for a looping GIF, or `1.75 × K` when the viewer may play it once:
+
+```ts
+const transfer = await encodeQrStreamGif({
+  writer,
+  frames: Math.ceil(writer.k * 1.25),
+  fps: 10,
+  scale: 4,
+});
+```
+
+Plain frames use a fixed two-colour palette and are the most reliable. Art is
+quantized to 256 colours and should be treated as a preview or a lower-margin
+transfer. `maxBytes` defaults to 64 MiB and `maxFrames` to 10,000; both reject
+before returning an oversized result.
+
+### Download the bytes
+
+`encodeQrStreamGif` returns a `GifResult`; the host owns the download:
+
+```ts
+const blob = new Blob([preview.bytes], { type: 'image/gif' });
+const url = URL.createObjectURL(blob);
+const link = Object.assign(document.createElement('a'), {
+  href: url,
+  download: 'report.gif',
+});
+link.click();
+setTimeout(() => URL.revokeObjectURL(url), 1000);
+```
+
+Show the GIF at 100% / actual size. Chat previews and image resamplers can blur
+the modules. A GIF is a **recording**: if the transfer is unencrypted, anyone
+with the file can recover the payload. Encrypt sensitive transfers first.
+
+For a non-GIF encoder, `createQrStreamFrames` from `/qr` yields finite, timed
+RGBA frames for APNG, video, or a custom pipeline; `encodeGif` accepts any frame
+iterable.
 
 ## 3. Receiver and camera lifecycle
 
@@ -170,9 +292,9 @@ once keeps the call site predictable.
 - Unmounting the component also stops the camera, including an open that is
   still waiting for the decoder to load.
 
-For a modal using the hook, pass `enabled: isOpen`. The packaged
-`QrStreamReceiver` has no `enabled` prop: mount it only while the dialog is
-open, and unmounting stops the camera.
+For a modal that stays mounted, pass `enabled={isOpen}` to
+`QrStreamReceiver`. Closing the modal stops the camera and keeps the typed
+passphrase and reader state; reopening starts the camera again.
 
 ### Typed errors and recovery
 
@@ -369,11 +491,16 @@ per-frame setting.
 
 ### 0.2 compatibility
 
-The wire format did not change in 1.0. A 1.0 stream is readable by a 0.2
-receiver when the plaintext is **at most 1 MiB**, because the compressed body is
-then at most 1 MiB and the decoded result stays under 0.2's cap. A 1.0 sender
-can accept up to 8 MiB of raw input as long as the compressed wire fits; a 0.2
-receiver rejects a decoded result over 1 MiB.
+The wire format gained an opt-in version 2 for frame text. A 1.0 build reads
+both versions. A 1.0 stream with **no frame text** is wire 1 and is readable by
+a 0.2 receiver when the plaintext is **at most 1 MiB**, because the compressed
+body is then at most 1 MiB and the decoded result stays under 0.2's cap. A 1.0
+sender can accept up to 8 MiB of raw input as long as the compressed wire fits;
+a 0.2 receiver rejects a decoded result over 1 MiB.
+
+A stream **with frame text** is wire 2 and is not readable by 0.2 or rc.3
+receivers. Leave `frameText` empty for a mixed-version deployment, or update
+both devices.
 
 For a mixed-version deployment, opt down to the 0.2 input cap so every transfer
 you produce stays readable by the older device:
@@ -469,20 +596,32 @@ try {
 }
 ```
 
-In React, `useQrStreamReader` exposes `wrongKey` and `retryKey(nextPassphrase)`:
+In React, `useQrStreamReader` exposes `needsPassphrase`, `wrongKey`, and
+`retryKey(nextPassphrase)`. Keep the field visible before and after a failed
+attempt:
 
 ```tsx
 import { useState } from 'react';
 import { useQrStreamReader } from '@orozcoh/qr-stream/react';
 
 function Unlock({ passphrase }: { passphrase?: string }) {
-  const { wrongKey, retryKey } = useQrStreamReader({ passphrase });
+  const { needsPassphrase, wrongKey, retryKey } = useQrStreamReader({ passphrase });
   const [typed, setTyped] = useState('');
 
-  if (!wrongKey) return null;
   return (
     <>
-      <input type="password" value={typed} onChange={(event) => setTyped(event.target.value)} />
+      {needsPassphrase || wrongKey ? (
+        <p role="alert">
+          Enter file password
+          {wrongKey ? ' That passphrase does not match. Try again.' : ''}
+        </p>
+      ) : null}
+      <input
+        type="password"
+        value={typed}
+        placeholder="optional"
+        onChange={(event) => setTyped(event.target.value)}
+      />
       <button type="button" onClick={() => void retryKey(typed)}>Unlock</button>
     </>
   );

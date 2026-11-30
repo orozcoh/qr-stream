@@ -7,10 +7,10 @@ const GIF = fileURLToPath(new URL('./fixtures/art.gif', import.meta.url));
 async function openSender(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByTestId('send').click();
-  await expect(page.locator('dialog.app-modal')).toBeVisible();
+  await expect(page.locator('dialog.app-modal[open]')).toBeVisible();
 
   await page.addStyleTag({ content: '.qrs__stage { width: 840px !important; }' });
-  await page.locator('.qrs__settings input[type="file"]').setInputFiles(PAYLOAD);
+  await page.locator('.qrs__settings input[type="file"]:not([accept])').setInputFiles(PAYLOAD);
   await page.locator('input[accept="image/gif"]').setInputFiles(GIF);
 }
 

@@ -31,6 +31,12 @@ export interface QrStreamReceiverProps {
   decoder(): Promise<FrameDecoder>;
   /** `auto` shows the picker only when the device reports more than one camera. */
   cameraControls?: 'auto' | 'hidden' | 'always';
+  /**
+   * Open the camera while true. Turning it false releases the camera but keeps
+   * the typed passphrase and reader state; turning it true opens it again.
+   * Default `true`.
+   */
+  enabled?: boolean;
   /** Offer a save link. On by default: a received file you cannot save is a dead end. */
   download?: boolean;
   /** Passed through to the reader. */
@@ -48,6 +54,7 @@ export function QrStreamReceiver({
   passphrase,
   decoder,
   cameraControls = 'auto',
+  enabled = true,
   download = true,
   limits,
   onComplete,
@@ -55,16 +62,18 @@ export function QrStreamReceiver({
   strings,
   formatError,
 }: QrStreamReceiverProps) {
-  const { progress, solveRate, result, wrongKey, stale, error, add, retryKey, reset } = useQrStreamReader({
-    ...(passphrase ? { passphrase } : {}),
-    ...(limits ? { limits } : {}),
-  });
+  const [typedKey, setTypedKey] = useState('');
+  const readerPassphrase = typedKey.trim() === '' ? passphrase : typedKey;
+  const { progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset } =
+    useQrStreamReader({
+      ...(readerPassphrase ? { passphrase: readerPassphrase } : {}),
+      ...(limits ? { limits } : {}),
+    });
   const {
     videoRef,
     devices,
     activeId,
     select,
-    cycle,
     rescan,
     start,
     switching,
@@ -74,11 +83,11 @@ export function QrStreamReceiver({
     zoomValue,
     setZoom,
   } = useCameraReader({
+    enabled,
     onSymbol: add,
     createDecoder: decoder,
   });
 
-  const [typedKey, setTypedKey] = useState('');
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const completedRef = useRef<Uint8Array | null>(null);
   const unlockId = useId();
@@ -126,7 +135,6 @@ export function QrStreamReceiver({
       ? 0
       : Math.min(99, Math.round((progress.received / progress.k) * 100));
   const showCameraPicker = cameraControls === 'always' || (cameraControls === 'auto' && devices.length > 1);
-  const showSwitch = cameraControls !== 'hidden' && devices.length > 1;
 
   return (
     <div className={className ? `qrs ${className}` : 'qrs'}>
@@ -140,17 +148,6 @@ export function QrStreamReceiver({
       {cameraError && CAMERA_RETRY_RECOVERIES.has(cameraError.recovery) ? (
         <button type="button" className="qrs__button" onClick={() => void start()}>
           {text.tryAgain}
-        </button>
-      ) : null}
-
-      {showSwitch ? (
-        <button
-          type="button"
-          className="qrs__button qrs__button--ghost"
-          onClick={() => void cycle()}
-          disabled={switching}
-        >
-          {switching ? text.switching : text.switchCamera}
         </button>
       ) : null}
 
@@ -218,30 +215,31 @@ export function QrStreamReceiver({
         </div>
       ) : null}
 
-      {wrongKey ? (
-        <div className="qrs__settings">
+      <div className="qrs__settings">
+        {needsPassphrase || wrongKey ? (
           <p className="qrs__error" role="alert">
-            {text.wrongKey}
+            <span>{text.enterPassword}</span>
+            {wrongKey ? <span> {text.wrongKey}</span> : null}
           </p>
-          <div className="qrs__field">
-            <label className="qrs__label" htmlFor={unlockId}>
-              {text.passphraseLabel}
-            </label>
-            <input
-              id={unlockId}
-              className="qrs__input"
-              type="password"
-              value={typedKey}
-              autoComplete="off"
-              onChange={(event) => setTypedKey(event.target.value)}
-              placeholder={text.passphraseInput}
-            />
-          </div>
-          <button type="button" className="qrs__button qrs__button--primary" onClick={() => void retryKey(typedKey)}>
-            {text.unlock}
-          </button>
+        ) : null}
+        <div className="qrs__field">
+          <label className="qrs__sr-only" htmlFor={unlockId}>
+            {text.passphraseLabel}
+          </label>
+          <input
+            id={unlockId}
+            className="qrs__input"
+            type="password"
+            value={typedKey}
+            autoComplete="off"
+            onChange={(event) => setTypedKey(event.target.value)}
+            placeholder={text.passphraseInput}
+          />
         </div>
-      ) : null}
+        <button type="button" className="qrs__button qrs__button--primary" onClick={() => void retryKey(typedKey)}>
+          {text.unlock}
+        </button>
+      </div>
 
       {result ? (
         <div className="qrs__settings">

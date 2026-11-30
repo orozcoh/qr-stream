@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { DEFAULT_MAX_GIF_BYTES } from '../browser/gif-support.js';
 import type { GifArt } from '../browser/gif.js';
 import { estimateTransferSeconds, quantizeFps, renderQrStream, type RenderController } from '../browser/render.js';
 import { QrStreamError, RenderError } from '../core/errors.js';
-import { MAX_INPUT_BYTES, PRESETS, type PresetName, type TransferLimits } from '../core/types.js';
+import { truncateUtf8 } from '../core/text.js';
+import { MAX_FRAME_TEXT_BYTES, MAX_INPUT_BYTES, PRESETS, type PresetName, type TransferLimits } from '../core/types.js';
+import type { QrStreamWriter } from '../core/writer.js';
+import type { ArtRasterOptions } from '../qr/art.js';
 import { ErrorText } from './ErrorText.js';
 import { describeAcceptTypes, matchesAccept } from './file-accept.js';
 import { formatQrString, resolveQrStreamStrings, type QrStreamStrings } from './strings.js';
@@ -20,6 +23,28 @@ export interface QrStreamArtSettings {
   duotone: boolean;
   /** Keep finder and timing patterns black/white. */
   keepFunctionPatternsBlack: boolean;
+}
+
+/** Everything a host needs to export the sender's current stream as a GIF. */
+export interface QrStreamExportSnapshot {
+  writer: QrStreamWriter;
+  version: number;
+  preset: PresetName;
+  fps: number;
+  filename: string;
+  art: GifArt | null;
+  artOptions: ArtRasterOptions;
+  settings: QrStreamArtSettings;
+}
+
+/** Imperative handle exposed by `QrStreamSender` for host-side exporters. */
+export interface QrStreamSenderHandle {
+  /**
+   * Resolve the current writer and art (decoding the selected GIF on demand),
+   * then return a snapshot of the effective settings. Null when no payload is
+   * ready.
+   */
+  createExportSnapshot(options?: { signal?: AbortSignal }): Promise<QrStreamExportSnapshot | null>;
 }
 
 /** Options for the optional animated-GIF skin. */
@@ -63,6 +88,18 @@ export interface QrStreamSenderProps {
    * and `maxBytes`; the writer's wire-size check remains final.
    */
   limits?: TransferLimits;
+  /**
+   * Optional public text carried at the start of every frame, so a generic QR
+   * scanner shows prose before the binary. Initial value; the packaged sender
+   * renders its own input, and a later prop change replaces the field. Empty
+   * keeps the wire 1 layout.
+   */
+  frameText?: string;
+  /**
+   * Stop the stream when this turns false. The selected file and settings are
+   * kept; starting again is a click. Default `true`.
+   */
+  active?: boolean;
   /** Called when the stream starts or stops, for embedding apps. */
   onRunningChange?(running: boolean): void;
   className?: string;
@@ -97,6 +134,10 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
+function abortError(): DOMException {
+  return new DOMException('The GIF export was aborted.', 'AbortError');
+}
+
 /** A rejection notice kept as a template so a later translation still applies. */
 interface Notice {
   readonly kind: 'fileTypeRejected' | 'fileTooLarge';
@@ -108,23 +149,31 @@ function formatEstimate(seconds: number): string {
   return `~${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
-export function QrStreamSender({
-  title = 'qr-stream',
-  accept,
-  maxBytes,
-  limits,
-  onRunningChange,
-  className,
-  strings,
-  formatError,
-  art,
-}: QrStreamSenderProps) {
+export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderProps>(function QrStreamSender(
+  {
+    title = 'qr-stream',
+    accept,
+    maxBytes,
+    limits,
+    frameText: frameTextProp,
+    active = true,
+    onRunningChange,
+    className,
+    strings,
+    formatError,
+    art,
+  }: QrStreamSenderProps,
+  ref,
+) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<RenderController | null>(null);
   const runningRef = useRef(false);
   const onRunningChangeRef = useRef(onRunningChange);
   onRunningChangeRef.current = onRunningChange;
   const passphraseId = useId();
+  const gifHintId = useId();
+  const frameTextId = useId();
+  const frameTextHintId = useId();
 
   const artConfig = art === undefined || art === false ? null : art === true ? {} : art;
   const artEnabled = artConfig !== null;
@@ -135,8 +184,10 @@ export function QrStreamSender({
   const [filename, setFilename] = useState('payload');
   const [preset, setPreset] = useState<PresetName>('balanced');
   const [passphrase, setPassphrase] = useState('');
+  const [frameText, setFrameText] = useState(frameTextProp ?? '');
   const [fps, setFps] = useState(PRESETS.balanced.fps);
   const [running, setRunning] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [localError, setLocalError] = useState<QrStreamError | null>(null);
   const [gifSource, setGifSource] = useState<string | Blob | null>(initialGif ?? null);
@@ -173,6 +224,8 @@ export function QrStreamSender({
     duotone: effectiveDuotone,
     keepFunctionPatternsBlack: effectiveKeepPatterns,
   };
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   const updateSettings = (next: QrStreamArtSettings): void => {
     if (controlled === undefined) {
@@ -195,11 +248,13 @@ export function QrStreamSender({
   };
 
   const artCacheRef = useRef<{ key: string; art: GifArt } | null>(null);
+  const payloadInputRef = useRef<HTMLInputElement | null>(null);
   const gifInputRef = useRef<HTMLInputElement | null>(null);
   const startEpochRef = useRef(0);
   const startingRef = useRef(false);
   const decodeAbortRef = useRef<AbortController | null>(null);
   const propGifRef = useRef(initialGif);
+  const propFrameTextRef = useRef(frameTextProp);
 
   // Keep the source in sync when the host changes the `gif` prop, without
   // treating an inline object/array identity as a change.
@@ -212,6 +267,12 @@ export function QrStreamSender({
     artCacheRef.current = null;
   }, [initialGif]);
 
+  useEffect(() => {
+    if (propFrameTextRef.current === frameTextProp) return;
+    propFrameTextRef.current = frameTextProp;
+    setFrameText(frameTextProp ?? '');
+  }, [frameTextProp]);
+
   const text = resolveQrStreamStrings(strings);
 
   const limit =
@@ -219,11 +280,12 @@ export function QrStreamSender({
       ? Math.min(maxBytes, MAX_INPUT_BYTES)
       : MAX_INPUT_BYTES;
 
-  const { writer, error, pending } = useQrStreamWriter({
+  const { writer, error } = useQrStreamWriter({
     data,
     filename,
     preset,
     ...(passphrase ? { passphrase } : {}),
+    ...(frameText ? { frameText } : {}),
     ...(limits ? { limits } : {}),
   });
 
@@ -232,11 +294,57 @@ export function QrStreamSender({
   const writerRef = useRef(writer);
   writerRef.current = writer;
 
+  const resolveArtSource = useCallback(
+    async (currentWriter: QrStreamWriter, signal: AbortSignal): Promise<GifArt | null> => {
+      if (!artEnabled || gifSource === null) {
+        setArtInfo(null);
+        return null;
+      }
+
+      const size = currentWriter.version * 4 + 17;
+      const cacheKey = `${gifEpoch}:${size}`;
+      const cached = artCacheRef.current;
+      if (cached !== null && cached.key === cacheKey) {
+        setArtInfo({
+          animated: cached.art.animated,
+          truncated: cached.art.truncated,
+          frameCount: cached.art.frameCount,
+        });
+        return cached.art;
+      }
+
+      setArtLoading(true);
+      try {
+        const { createGifArt } = await import('../browser/gif.js');
+        const created = await createGifArt(gifSource, {
+          size,
+          maxSourceBytes: maxGifBytes,
+          ...(artConfig?.maxFrames === undefined ? {} : { maxFrames: artConfig.maxFrames }),
+          signal,
+        });
+        if (signal.aborted) {
+          throw new DOMException('The GIF load was aborted.', 'AbortError');
+        }
+        artCacheRef.current = { key: cacheKey, art: created };
+        setArtInfo({
+          animated: created.animated,
+          truncated: created.truncated,
+          frameCount: created.frameCount,
+        });
+        return created;
+      } finally {
+        setArtLoading(false);
+      }
+    },
+    [artEnabled, gifSource, gifEpoch, artConfig?.maxFrames, maxGifBytes],
+  );
+
   const stop = useCallback(() => {
     startEpochRef.current += 1;
     decodeAbortRef.current?.abort();
     decodeAbortRef.current = null;
     startingRef.current = false;
+    setStarting(false);
     setArtLoading(false);
     controllerRef.current?.stop();
     controllerRef.current = null;
@@ -255,6 +363,7 @@ export function QrStreamSender({
     const abort = new AbortController();
     decodeAbortRef.current = abort;
     startingRef.current = true;
+    setStarting(true);
     setLocalError(null);
 
     controllerRef.current?.stop();
@@ -263,41 +372,7 @@ export function QrStreamSender({
     setRunning(false);
 
     try {
-      let artSource: GifArt | null = null;
-
-      if (artEnabled && gifSource === null) setArtInfo(null);
-
-      if (artEnabled && gifSource !== null) {
-        const size = writer.version * 4 + 17;
-        const cacheKey = `${gifEpoch}:${size}`;
-        const cached = artCacheRef.current;
-
-        if (cached !== null && cached.key === cacheKey) {
-          artSource = cached.art;
-          setArtInfo({
-            animated: cached.art.animated,
-            truncated: cached.art.truncated,
-            frameCount: cached.art.frameCount,
-          });
-        } else {
-          setArtLoading(true);
-          const { createGifArt } = await import('../browser/gif.js');
-          const created = await createGifArt(gifSource, {
-            size,
-            maxSourceBytes: maxGifBytes,
-            ...(artConfig?.maxFrames === undefined ? {} : { maxFrames: artConfig.maxFrames }),
-            signal: abort.signal,
-          });
-          if (epoch !== startEpochRef.current || abort.signal.aborted) return;
-          artCacheRef.current = { key: cacheKey, art: created };
-          artSource = created;
-          setArtInfo({
-            animated: created.animated,
-            truncated: created.truncated,
-            frameCount: created.frameCount,
-          });
-        }
-      }
+      const artSource = await resolveArtSource(writer, abort.signal);
 
       if (epoch !== startEpochRef.current || abort.signal.aborted || writerRef.current !== writer) return;
 
@@ -336,11 +411,54 @@ export function QrStreamSender({
     } finally {
       if (decodeAbortRef.current === abort) decodeAbortRef.current = null;
       startingRef.current = false;
+      setStarting(false);
       setArtLoading(false);
     }
-  }, [writer, artEnabled, gifSource, gifEpoch, artConfig?.maxFrames, maxGifBytes]);
+  }, [writer, resolveArtSource]);
+
+  const createExportSnapshot = useCallback(
+    async (options?: { signal?: AbortSignal }): Promise<QrStreamExportSnapshot | null> => {
+      const currentWriter = writerRef.current;
+      if (currentWriter === null) return null;
+
+      const callerSignal = options?.signal;
+      if (callerSignal?.aborted === true) throw abortError();
+
+      const controller = new AbortController();
+      const forwardAbort = (): void => controller.abort();
+      callerSignal?.addEventListener('abort', forwardAbort, { once: true });
+
+      try {
+        const art = await resolveArtSource(currentWriter, controller.signal);
+        if (controller.signal.aborted) throw abortError();
+        if (writerRef.current !== currentWriter) return null;
+
+        return {
+          writer: currentWriter,
+          version: currentWriter.version,
+          preset: currentWriter.preset,
+          fps: fpsRef.current,
+          filename: currentWriter.meta.filename,
+          art,
+          artOptions: { ...artOptionsRef.current },
+          settings: { ...settingsRef.current },
+        };
+      } finally {
+        callerSignal?.removeEventListener('abort', forwardAbort);
+      }
+    },
+    [resolveArtSource],
+  );
+
+  useImperativeHandle(ref, () => ({ createExportSnapshot }), [createExportSnapshot]);
 
   useEffect(() => stop, [stop]);
+
+  // A host that keeps the sender mounted in a dialog stops the stream when the
+  // dialog closes, but keeps the chosen file and settings for the next open.
+  useEffect(() => {
+    if (!active) stop();
+  }, [active, stop]);
 
   // A new writer means new blockSize, new K, or a different encryption state.
   // Continuing to paint the old one would keep sending cleartext after a
@@ -487,31 +605,75 @@ export function QrStreamSender({
         type="button"
         className="qrs__button qrs__button--primary"
         onClick={running ? stop : () => void start()}
-        disabled={!running && (writer === null || artLoading)}
+        disabled={!running && (writer === null || artLoading || starting)}
       >
-        {running ? text.stop : pending || artLoading ? text.preparing : text.start}
+        {running ? text.stop : starting || artLoading ? text.preparing : text.start}
       </button>
 
       {running ? (
         <p className="qrs__meta">{text.stopToChange}</p>
       ) : (
         <div className="qrs__settings">
-          <label className="qrs__field">
-            <span className="qrs__label">
-              {text.file}{' '}
+          <div className={showArtControls ? 'qrs__fields qrs__fields--pair' : 'qrs__fields'}>
+            <div className="qrs__field">
+              <span className="qrs__label">{text.file}</span>
+              <input
+                ref={payloadInputRef}
+                type="file"
+                hidden
+                {...(accept ? { accept } : {})}
+                onChange={(event) => void pickFile(event.target.files?.[0])}
+              />
+              <button
+                type="button"
+                className="qrs__input qrs__file-button"
+                aria-label={text.selectFile}
+                data-testid="file-picker"
+                onClick={() => payloadInputRef.current?.click()}
+              >
+                <span>{text.selectFile}</span>
+                <span className="qrs__file-state" aria-hidden="true">
+                  {data === null ? '❌' : '✅'}
+                </span>
+              </button>
+              {data === null ? null : <span className="qrs__filename">{filename}</span>}
               {accept ? (
                 <span className="qrs__hint">
                   {formatQrString(text.accepts, { types: describeAcceptTypes(accept) })}
                 </span>
               ) : null}
-            </span>
-            <input
-              className="qrs__input"
-              type="file"
-              {...(accept ? { accept } : {})}
-              onChange={(event) => void pickFile(event.target.files?.[0])}
-            />
-          </label>
+            </div>
+
+            {showArtControls ? (
+              <div className="qrs__field">
+                <span className="qrs__label">{text.gifLabel}</span>
+                <input
+                  ref={gifInputRef}
+                  type="file"
+                  hidden
+                  accept="image/gif"
+                  onChange={(event) => pickGif(event.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  className="qrs__input qrs__file-button"
+                  aria-label={text.selectFile}
+                  aria-describedby={gifHintId}
+                  data-testid="gif-picker"
+                  onClick={() => gifInputRef.current?.click()}
+                >
+                  <span>{text.selectFile}</span>
+                  <span className="qrs__file-state" aria-hidden="true">
+                    {gifSource === null ? '❌' : '✅'}
+                  </span>
+                </button>
+                {gifSource === null ? null : <span className="qrs__filename">{gifName}</span>}
+                <span id={gifHintId} className="qrs__sr-only">
+                  {text.gifHint}
+                </span>
+              </div>
+            ) : null}
+          </div>
 
           <label className="qrs__field">
             <span className="qrs__label">{text.density}</span>
@@ -531,6 +693,27 @@ export function QrStreamSender({
               ))}
             </select>
           </label>
+
+          <div className="qrs__field">
+            <label className="qrs__label" htmlFor={frameTextId}>
+              {text.frameText} <span className="qrs__hint">{text.optional}</span>
+            </label>
+            <input
+              id={frameTextId}
+              className="qrs__input"
+              type="text"
+              value={frameText}
+              maxLength={MAX_FRAME_TEXT_BYTES}
+              autoComplete="off"
+              aria-describedby={frameTextHintId}
+              onChange={(event) =>
+                setFrameText(new TextDecoder().decode(truncateUtf8(event.target.value, MAX_FRAME_TEXT_BYTES)))
+              }
+            />
+            <span id={frameTextHintId} className="qrs__hint">
+              {text.frameTextHint}
+            </span>
+          </div>
 
           <div className="qrs__field">
             <label className="qrs__label" htmlFor={passphraseId}>
@@ -555,27 +738,10 @@ export function QrStreamSender({
             <p className="qrs__meta">
               {formatQrString(text.gifLocked, { name: gifName === '' ? text.unnamed : gifName })}
             </p>
-          ) : (
-            <>
-              <label className="qrs__field">
-                <span className="qrs__label">
-                  {text.gifLabel} <span className="qrs__hint">{text.gifHint}</span>
-                </span>
-                <input
-                  ref={gifInputRef}
-                  className="qrs__input"
-                  type="file"
-                  accept="image/gif"
-                  onChange={(event) => pickGif(event.target.files?.[0])}
-                />
-                {gifName === '' ? null : <span className="qrs__hint">{gifName}</span>}
-              </label>
-              {gifSource === null ? null : (
-                <button type="button" className="qrs__button qrs__button--ghost qrs__art-remove" onClick={removeGif}>
-                  {text.gifRemove}
-                </button>
-              )}
-            </>
+          ) : gifSource === null ? null : (
+            <button type="button" className="qrs__button qrs__button--ghost qrs__art-remove" onClick={removeGif}>
+              {text.gifRemove}
+            </button>
           )}
 
           {artLoading ? <p className="qrs__meta">{text.artDecoding}</p> : null}
@@ -631,4 +797,4 @@ export function QrStreamSender({
       ) : null}
     </div>
   );
-}
+});

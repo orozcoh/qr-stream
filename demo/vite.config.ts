@@ -43,6 +43,7 @@ export default defineConfig({
       '@orozcoh/qr-stream/react': here('../src/react/index.ts'),
       '@orozcoh/qr-stream/browser': here('../src/browser.ts'),
       '@orozcoh/qr-stream/qr': here('../src/qr.ts'),
+      '@orozcoh/qr-stream/gif-export': here('../src/gif-export.ts'),
       '@orozcoh/qr-stream': here('../src/index.ts'),
     },
   },

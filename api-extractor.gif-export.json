@@ -1,0 +1,7 @@
+{
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/gif-export.d.ts",
+  "apiReport": {
+    "reportFileName": "qr-stream-gif-export.api.md"
+  }
+}

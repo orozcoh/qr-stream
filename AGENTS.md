@@ -11,10 +11,13 @@ agents. The full portable skill is in [`skills/qr-stream/SKILL.md`](skills/qr-st
 npm install @orozcoh/qr-stream
 # only if this project receives:
 npm install zxing-wasm
+# only if this project exports GIFs:
+npm install gifenc
 ```
 
-React is an optional peer (`>=18`). The core and `/qr` entries have no DOM and
-run in Node 20+; the browser, GIF and React entries are client-side.
+React is an optional peer (`>=18`). The core, `/qr`, and `/gif-export` entries
+have no DOM and run in Node 20+; the browser, GIF and React entries are
+client-side.
 
 ## Choose an entry point
 
@@ -22,8 +25,9 @@ run in Node 20+; the browser, GIF and React entries are client-side.
 | --- | --- |
 | `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits (DOM-free). |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `matrixToRGBA`, `matrixToArtRGBA`. |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. |
 | `@orozcoh/qr-stream/gif` | `createGifArt` (animated GIF module colours). |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif` (GIF bytes, optional `gifenc` peer). |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, strings. |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder` (optional peer). |
 
@@ -35,9 +39,17 @@ import { createZXingDecoder } from '@orozcoh/qr-stream/browser/zxing';
 
 const decoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.wasm' });
 
-<QrStreamSender accept=".json" />
+<QrStreamSender accept=".json" frameText="QR Stream transfer — open the app" />
 <QrStreamReceiver decoder={decoder} onComplete={(data, filename) => save(data, filename)} />
 ```
+
+`frameText` is the optional public label a scanner that renders raw bytes shows
+before the binary. Empty or omitted keeps the wire 1 layout; a non-empty value
+selects wire 2 and requires a rc.4+ receiver.
+
+For a dialog that stays mounted, pass `active={open}` to the sender and
+`enabled={open}` to the receiver. Closing stops the stream and camera but keeps
+the form and reader state.
 
 Copy `zxing_reader.wasm` from `node_modules/zxing-wasm/reader/` into `public/`, or
 import it with your bundler's `?url` support. The decoder is not shipped by this
@@ -89,6 +101,37 @@ const controller = renderQrStream({ writer, canvas, art });
 controller.setArtOptions({ maxDarkLuma: 0.6 });
 ```
 
+To export a GIF instead of painting a canvas, install the optional `gifenc`
+peer and call the headless encoder:
+
+```ts
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const result = await encodeQrStreamGif({
+  writer,
+  frames: Math.ceil(writer.k * 1.25), // 1.75 for one-pass reliability
+  fps: 10,
+  scale: 4,
+});
+const blob = new Blob([result.bytes], { type: 'image/gif' });
+```
+
+The demo uses the sender's imperative `createExportSnapshot()` handle to export
+the current writer, art, and mapping settings; see `demo/GifExport.tsx`. Its
+single action exports a full-transfer GIF (`K + 25%` frames at 10 fps). The
+demo starts at 60% dark clamp with duotone enabled, hides the idle stage until
+**Start stream**, and uses custom file pickers with a red X / green tick and a
+small filename underneath.
+
+## Receiver password
+
+The receiver always renders the password field with a `Passphrase (optional)`
+placeholder. The visible title is gone; the label is visually hidden so screen
+readers still name the field. `useQrStreamReader` exposes `needsPassphrase`; an
+encrypted transfer shows “Enter file password”, and a wrong attempt adds
+`wrongKey` without hiding the field. Call `retryKey(nextPassphrase)` to try
+again.
+
 ## Pitfalls
 
 - **Camera needs a secure context.** Load over HTTPS or `localhost` once before
@@ -96,15 +139,17 @@ controller.setArtOptions({ maxDarkLuma: 0.6 });
 - **Precache the WASM for offline use.** A `.wasm` from `node_modules` is not
   cached by default; add `**/*.wasm` to the PWA glob patterns and verify the
   built `sw.js`.
-- **Payload is JSON only and capped.** 1 MiB compressed wire, 8 MiB raw input,
-  8 MiB decoded. A `0.2.0` receiver still caps plaintext at 1 MiB.
+- **The demo targets JSON; the codec is byte-agnostic.** Default budgets are
+  1 MiB compressed wire and 8 MiB raw input; the decoded cap is 8 MiB. A
+  `0.2.0` receiver still caps plaintext at 1 MiB.
 - **No back channel.** The sender loops forever; the human stops it. Failing to
   finish means keep pointing, not error.
 - **One file per transfer.** No resume, history, chat, or two-way stream.
 - **`BarcodeDetector` cannot carry this stream.** Packets are binary; use
   `zxing-wasm` (or a decoder with raw bytes).
-- **Version compatibility.** `1.0.0-rc.2`, `1.0.0-rc.1`, and `0.2.0` share the
-  plaintext wire format; `0.1.x` encrypted streams are incompatible. Update both
+- **Version compatibility.** `1.0.0-rc.4` reads wire 1 and wire 2. Wire 1 (no
+  `frameText`) is shared with rc.3, rc.2, rc.1, and `0.2.0`; wire 2 requires
+  rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both
   devices.
 
 ## Errors
@@ -127,9 +172,13 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm demo:build
+
+# HTTPS preview on a phone over Tailscale (Tailscale + HTTPS certs required)
+pnpm preview:tailscale --build
 ```
 
-Keep `src/core` DOM-free, keep the wire format unchanged, and run `pnpm api:check`
-after public API changes. Read [README.md](README.md),
-[docs/integration.md](docs/integration.md), and [examples/](examples/) for the
-full surface.
+Keep `src/core` DOM-free and run `pnpm api:check` after public API changes. A
+wire-format change requires a version bump, a design doc, and a frozen fixture;
+read `docs/wire-format.md` before touching the packet layout. Read
+[README.md](README.md), [docs/integration.md](docs/integration.md), and
+[examples/](examples/) for the full surface.

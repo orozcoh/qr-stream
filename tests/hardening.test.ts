@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { encodePacket, type Packet } from '../src/core/packet';
+import { crc32 } from '../src/core/crc32';
+import { decodePacket, encodePacket, type Packet } from '../src/core/packet';
 import { MAX_SOURCE_BLOCKS, createQrStreamReader } from '../src/core/reader';
 import { createQrStreamWriter } from '../src/core/writer';
 
@@ -22,8 +23,38 @@ describe('reader hardening', () => {
 
   test('rejects an unknown wire version', () => {
     const reader = createQrStreamReader();
-    expect(reader.add(encodePacket({ ...valid, version: 2 }))).toBe('invalid');
+    expect(reader.add(encodePacket({ ...valid, version: 3 }))).toBe('invalid');
     expect(reader.sessionId()).toBeNull();
+  });
+
+  test('rejects a wire 1 layout carrying the wire 2 version', () => {
+    // The encoder refuses this combination, so craft the frame and reseal it.
+    // Only the reader's layout check can catch it.
+    const frame = encodePacket(valid);
+    frame[2] = 2;
+    new DataView(frame.buffer).setUint32(frame.length - 4, crc32(frame.subarray(0, frame.length - 4)));
+
+    const reader = createQrStreamReader();
+    expect(reader.add(frame)).toBe('invalid');
+    expect(reader.sessionId()).toBeNull();
+  });
+
+  test('rejects a wire 2 frame whose text runs past 100 bytes', () => {
+    // A valid wire 2 frame with 101 text bytes. If the scan bound were removed,
+    // the decoder would find the NUL at 101 and successfully parse the header.
+    const base = encodePacket(valid);
+    const frame = new Uint8Array(101 + 1 + base.length);
+    frame.fill(0x41, 0, 101);
+    frame[101] = 0;
+    frame.set(base, 102);
+    frame[102 + 2] = 2;
+    new DataView(frame.buffer).setUint32(frame.length - 4, crc32(frame.subarray(0, frame.length - 4)));
+
+    expect(decodePacket(frame)).toBeNull();
+  });
+
+  test('rejects a wire 2 frame with a NUL at offset 0', () => {
+    expect(decodePacket(encodePacket({ ...valid, version: 2, frameText: new Uint8Array([0]) }))).toBeNull();
   });
 
   test('rejects reserved flag bits', () => {
@@ -55,6 +86,11 @@ describe('reader hardening', () => {
       'invalid',
     );
     expect(reader.sessionId()).toBeNull();
+  });
+
+  test('bounds K by the smallest legal block with a full frame text', () => {
+    // 737-byte minimum block (fast, 100 text bytes) for 1 MiB + metadata + tag.
+    expect(MAX_SOURCE_BLOCKS).toBe(1424);
   });
 
   test('rejects K above the largest legal 1 MiB stream', () => {

@@ -136,7 +136,80 @@ test('creates one reader and passes limits as initial configuration', async () =
   view.unmount();
 });
 
-test('a wrong passphrase exposes a typed WrongKeyError', async () => {
+test('an encrypted transfer waits for a passphrase without reporting a wrong key', async () => {
+  const { packets } = await encryptedWriter();
+  const view = renderHarness();
+
+  act(() => {
+    for (const packet of packets) view.result.add(packet);
+  });
+  await settle(() => expect(view.result.needsPassphrase).toBe(true));
+
+  expect(view.result.wrongKey).toBe(false);
+  expect(view.result.error).toBeNull();
+  expect(view.result.result).toBeNull();
+  view.unmount();
+});
+
+test('a passphrase supplied before completion is used automatically', async () => {
+  const { packets, data } = await encryptedWriter();
+  const view = renderHarness();
+
+  view.rerender({ passphrase });
+  act(() => {
+    for (const packet of packets) view.result.add(packet);
+  });
+  await settle(() => expect(view.result.result).not.toBeNull());
+
+  expect(view.result.needsPassphrase).toBe(false);
+  expect(view.result.wrongKey).toBe(false);
+  expect(Array.from(view.result.result?.data ?? [])).toEqual(Array.from(data));
+  view.unmount();
+});
+
+test('an empty unlock attempt does not mark a plaintext transfer as encrypted', async () => {
+  const data = new TextEncoder().encode(JSON.stringify({ plain: true }));
+  const writer = await createQrStreamWriter(data, { filename: 'plain.json', preset: 'fast' });
+  const packets = await collect(writer);
+  const view = renderHarness();
+
+  act(() => {
+    for (const packet of packets) view.result.add(packet);
+  });
+  await settle(() => expect(view.result.result).not.toBeNull());
+
+  await act(async () => {
+    await view.result.retryKey('');
+  });
+
+  expect(view.result.needsPassphrase).toBe(false);
+  expect(view.result.wrongKey).toBe(false);
+  expect(view.result.result).not.toBeNull();
+  view.unmount();
+});
+
+test('a submitted wrong passphrase exposes a typed WrongKeyError', async () => {
+  const { packets } = await encryptedWriter();
+  const view = renderHarness();
+
+  act(() => {
+    for (const packet of packets) view.result.add(packet);
+  });
+  await settle(() => expect(view.result.needsPassphrase).toBe(true));
+
+  await act(async () => {
+    await view.result.retryKey('wrong');
+  });
+
+  expect(view.result.needsPassphrase).toBe(true);
+  expect(view.result.wrongKey).toBe(true);
+  expect(view.result.error).toBeInstanceOf(WrongKeyError);
+  expect(view.result.error?.code).toBe('WRONG_PASSPHRASE');
+  expect(view.result.result).toBeNull();
+  view.unmount();
+});
+
+test('a host-supplied wrong passphrase exposes a typed WrongKeyError', async () => {
   const { packets } = await encryptedWriter();
   const view = renderHarness({ passphrase: 'wrong' });
 
@@ -145,20 +218,21 @@ test('a wrong passphrase exposes a typed WrongKeyError', async () => {
   });
   await settle(() => expect(view.result.wrongKey).toBe(true));
 
+  expect(view.result.needsPassphrase).toBe(true);
   expect(view.result.error).toBeInstanceOf(WrongKeyError);
   expect(view.result.error?.code).toBe('WRONG_PASSPHRASE');
   expect(view.result.result).toBeNull();
   view.unmount();
 });
 
-test('a successful retryKey clears the wrong-key error and delivers the data', async () => {
+test('a successful retryKey clears the password state and delivers the data', async () => {
   const { packets, data } = await encryptedWriter();
-  const view = renderHarness({ passphrase: 'wrong' });
+  const view = renderHarness();
 
   act(() => {
     for (const packet of packets) view.result.add(packet);
   });
-  await settle(() => expect(view.result.wrongKey).toBe(true));
+  await settle(() => expect(view.result.needsPassphrase).toBe(true));
 
   await act(async () => {
     await view.result.retryKey(passphrase);
@@ -166,24 +240,26 @@ test('a successful retryKey clears the wrong-key error and delivers the data', a
 
   expect(view.result.error).toBeNull();
   expect(view.result.wrongKey).toBe(false);
+  expect(view.result.needsPassphrase).toBe(false);
   // Cross-realm typed arrays do not compare deeply under jsdom; compare bytes.
   expect(Array.from(view.result.result?.data ?? [])).toEqual(Array.from(data));
   view.unmount();
 });
 
-test('reset clears the error and the wrong-key state', async () => {
+test('reset clears the error, password, and wrong-key state', async () => {
   const { packets } = await encryptedWriter();
-  const view = renderHarness({ passphrase: 'wrong' });
+  const view = renderHarness();
 
   act(() => {
     for (const packet of packets) view.result.add(packet);
   });
-  await settle(() => expect(view.result.wrongKey).toBe(true));
+  await settle(() => expect(view.result.needsPassphrase).toBe(true));
 
   act(() => view.result.reset());
 
   expect(view.result.error).toBeNull();
   expect(view.result.wrongKey).toBe(false);
+  expect(view.result.needsPassphrase).toBe(false);
   expect(view.result.result).toBeNull();
   expect(view.result.progress).toEqual({ solved: 0, k: 0, received: 0 });
   view.unmount();

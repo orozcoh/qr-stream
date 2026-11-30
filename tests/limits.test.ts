@@ -164,9 +164,10 @@ describe('wire-based transfer limits', () => {
   });
 
   test('MAX_SOURCE_BLOCKS stays derived from the hard wire cap', () => {
-    // The 0.2 value: ceil((1 MiB + 256 + 16) / 838). Lowering a caller's
-    // maxWireBytes must not move this guard rail.
-    expect(MAX_SOURCE_BLOCKS).toBe(1252);
+    // The wire 2 worst case: ceil((1 MiB + 256 + 16) / 737), where 737 is the
+    // fast preset with the full 100-byte frame text and its NUL. Lowering a
+    // caller's maxWireBytes must not move this guard rail.
+    expect(MAX_SOURCE_BLOCKS).toBe(1424);
   });
 
   test('invalid writer limits are INVALID_ARGUMENT', async () => {

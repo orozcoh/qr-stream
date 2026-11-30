@@ -3,7 +3,7 @@
     "name": "@orozcoh/qr-stream",
     "path": "dist/index.js",
     "gzip": true,
-    "limit": "6 kB"
+    "limit": "6.5 kB"
   },
   {
     "name": "@orozcoh/qr-stream/browser",
@@ -15,13 +15,19 @@
     "name": "@orozcoh/qr-stream/qr",
     "path": "dist/qr.js",
     "gzip": true,
-    "limit": "10 kB"
+    "limit": "10.2 kB"
   },
   {
     "name": "@orozcoh/qr-stream/gif",
     "path": "dist/gif.js",
     "gzip": true,
     "limit": "8 kB"
+  },
+  {
+    "name": "@orozcoh/qr-stream/gif-export",
+    "path": "dist/gif-export.js",
+    "gzip": true,
+    "limit": "13 kB"
   },
   {
     "name": "@orozcoh/qr-stream/react",

@@ -6,7 +6,7 @@ import { FountainDecoder } from './fountain.js';
 import { GCM_TAG_BYTES, MAX_META_OVERHEAD, resolveReaderLimits } from './limits.js';
 import { decodeMeta, readVarint, type StreamMeta } from './meta.js';
 import { FLAG_ENCRYPTED, FLAG_GZIP, decodePacket } from './packet.js';
-import { FRAME_OVERHEAD, MAX_WIRE_BYTES, PRESETS, type ReaderLimits } from './types.js';
+import { FRAME_OVERHEAD, MAX_FRAME_TEXT_BYTES, MAX_WIRE_BYTES, PRESETS, type ReaderLimits } from './types.js';
 
 export type AddResult = 'accepted' | 'duplicate' | 'stale-session' | 'invalid';
 
@@ -34,7 +34,7 @@ export interface QrStreamReader {
   result(passphrase?: string): Promise<{ data: Uint8Array; meta: StreamMeta } | null>;
 }
 
-const WIRE_VERSION = 1;
+const SUPPORTED_WIRE_VERSIONS = new Set([1, 2]);
 const RESERVED_FLAGS = ~(FLAG_GZIP | FLAG_ENCRYPTED) & 0xff;
 const MAX_KDF_ITERATIONS = 2_000_000;
 
@@ -44,7 +44,12 @@ const MAX_KDF_ITERATIONS = 2_000_000;
  * packet payload, so the receiver must use the smaller writer bound.
  */
 const MAX_BLOCK_SIZE = MAX_FRAME_PAYLOAD - FRAME_OVERHEAD;
-const MIN_PRESET_BLOCK_SIZE = qrCapacity(PRESETS.fast.version) - FRAME_OVERHEAD;
+/**
+ * The smallest legal block: the fast preset with the full 100-byte frame text
+ * and its NUL terminator. A 1 MiB stream can declare more source blocks when
+ * the text is longer, so the bound must use this case, not the no-text one.
+ */
+const MIN_PRESET_BLOCK_SIZE = qrCapacity(PRESETS.fast.version) - FRAME_OVERHEAD - MAX_FRAME_TEXT_BYTES - 1;
 
 /**
  * The largest payload a legal default transfer can produce, including
@@ -55,8 +60,9 @@ const MAX_STREAM_BYTES = MAX_WIRE_BYTES + MAX_META_OVERHEAD + GCM_TAG_BYTES;
 
 /**
  * Largest source-block count a legal stream can declare. At the smallest
- * preset a 1 MiB transfer needs ~1252 blocks; accepting the u16 limit (65535)
- * lets a 21-byte frame drive the fountain decoder's superlinear work.
+ * preset a 1 MiB transfer needs ~1252 blocks without frame text and ~1424 with
+ * the full 100-byte prefix; accepting the u16 limit (65535) would let a tiny
+ * frame drive the fountain decoder's superlinear work.
  *
  * @internal
  */
@@ -96,10 +102,15 @@ function isPlausible(
     k: number;
     blockSize: number;
     payload: Uint8Array;
+    frameText?: Uint8Array;
   },
   maxWireBytes: number,
 ): boolean {
-  if (packet.version !== WIRE_VERSION) return false;
+  if (!SUPPORTED_WIRE_VERSIONS.has(packet.version)) return false;
+  // The layout and the version byte must agree. A text-less wire 2 frame or a
+  // wire 1 frame carrying text is malformed, even if its CRC is valid.
+  if (packet.version === 1 && packet.frameText !== undefined) return false;
+  if (packet.version === 2 && packet.frameText === undefined) return false;
   if ((packet.flags & RESERVED_FLAGS) !== 0) return false;
   if (packet.k < 1 || packet.k > MAX_SOURCE_BLOCKS) return false;
   if (packet.blockSize < 1 || packet.blockSize > MAX_BLOCK_SIZE) return false;
@@ -127,6 +138,7 @@ function isPlausible(
 export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStreamReader {
   const limits = resolveReaderLimits(options.limits);
   let lockedSession: number | null = null;
+  let lockedVersion = 0;
   let lockedFlags = 0;
   let lockedK = 0;
   let lockedBlockSize = 0;
@@ -140,6 +152,7 @@ export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStr
 
   const reset = (): void => {
     lockedSession = null;
+    lockedVersion = 0;
     lockedFlags = 0;
     lockedK = 0;
     lockedBlockSize = 0;
@@ -209,15 +222,22 @@ export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStr
 
       if (lockedSession === null) {
         lockedSession = packet.sessionId;
+        lockedVersion = packet.version;
         lockedFlags = packet.flags;
         lockedK = packet.k;
         lockedBlockSize = packet.blockSize;
         decoder = new FountainDecoder(packet.k, packet.blockSize, packet.sessionId);
       } else {
         if (packet.sessionId !== lockedSession) return 'stale-session';
-        // K, blockSize, and flags are session constants. A frame that disagrees
-        // is malformed and must not burn a symbol index in `seen`.
-        if (packet.k !== lockedK || packet.blockSize !== lockedBlockSize || packet.flags !== lockedFlags) {
+        // The wire layout, K, blockSize, and flags are session constants. A
+        // frame that disagrees is malformed and must not burn a symbol index
+        // in `seen`.
+        if (
+          packet.version !== lockedVersion ||
+          packet.k !== lockedK ||
+          packet.blockSize !== lockedBlockSize ||
+          packet.flags !== lockedFlags
+        ) {
           return 'invalid';
         }
       }

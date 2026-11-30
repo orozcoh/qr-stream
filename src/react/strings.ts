@@ -22,14 +22,22 @@ export interface QrStreamStrings {
   stopToChange: string;
   file: string;
   density: string;
+  /** Optional public text carried in every frame. */
+  frameText: string;
+  /** Why the frame text exists and what it costs. */
+  frameTextHint: string;
   passphrase: string;
   optional: string;
   /** Sender placeholder: the passphrase is spoken, not transferred. */
   passphraseHint: string;
   /** Receiver placeholder for the unlock input. */
   passphraseInput: string;
+  /** Receiver prompt when an encrypted transfer needs a password. */
+  enterPassword: string;
   /** File hint appended to the picker label: `{types}` comes from `accept`. */
   accepts: string;
+  /** Label of the custom file-picker button. */
+  selectFile: string;
   fileTypeRejected: string;
   fileTooLarge: string;
   densityOption: string;
@@ -51,8 +59,6 @@ export interface QrStreamStrings {
   cameraUnavailable: string;
   /** Retry action for a camera failure the host can recover from. */
   tryAgain: string;
-  switchCamera: string;
-  switching: string;
   camera: string;
   zoom: string;
   stale: string;
@@ -90,11 +96,15 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   stopToChange: 'Stop the stream to change the file, density, or passphrase.',
   file: 'File',
   density: 'Density',
+  frameText: 'Public message',
+  frameTextHint: 'visible to anyone who scans · up to 100 bytes',
   passphrase: 'Passphrase',
   optional: '— optional',
   passphraseHint: 'say it aloud, type it on both devices',
-  passphraseInput: 'passphrase',
+  passphraseInput: 'Passphrase (optional)',
+  enterPassword: 'Enter file password',
   accepts: '— {types}',
+  selectFile: 'Choose file',
   fileTypeRejected: '{name} is not an accepted file type here.',
   fileTooLarge: 'That file is {kb} KB. The limit is {limit} KB.',
   densityOption: '{name} — v{version}',
@@ -109,13 +119,11 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   artTruncated: 'Using the first {frames} frames.',
   artClamp: 'Dark clamp — {percent}%',
   artRisky: 'risky',
-  artDuotone: 'Duotone light modules',
-  artKeepPatterns: 'Keep finder & timing patterns black',
+  artDuotone: 'Duotone',
+  artKeepPatterns: 'Black tracking patterns',
   cameraPreview: 'Camera preview',
   cameraUnavailable: 'Camera unavailable',
   tryAgain: 'Try again',
-  switchCamera: 'Switch camera',
-  switching: 'Switching…',
   camera: 'Camera',
   zoom: 'Zoom — {value}×',
   stale: 'A different transfer is being sent. This one cannot finish from it.',

@@ -1,6 +1,6 @@
 ---
 name: qr-stream
-description: Build offline one-way file transfer between two devices with animated QR codes using @orozcoh/qr-stream. Use for React senders/receivers, camera scanning, offline PWA setup, the optional zxing-wasm decoder, and GIF module art.
+description: Build offline one-way file transfer between two devices with animated QR codes using @orozcoh/qr-stream. Use for React senders/receivers, camera scanning, offline PWA setup, the optional zxing-wasm decoder, GIF module art, GIF export, and optional readable frame labels.
 license: MIT
 ---
 
@@ -19,6 +19,7 @@ there is no back channel.
 | Custom layout or controls | hooks (`useQrStreamWriter`, `useQrStreamReader`, `useCameraReader`) or low-level entries |
 | Canvas only | `createQrStreamWriter`, `renderQrStream` |
 | Animated GIF module colours | `art` prop or `createGifArt` from `/gif` |
+| Download a `.gif` | `encodeQrStreamGif` from `/gif-export` (optional `gifenc` peer) |
 
 Check the actual package version and `README.md` first; this guide targets the
 1.0 line.
@@ -48,12 +49,17 @@ precache it and verify the built service worker contains it.
 ```tsx
 import { QrStreamSender } from '@orozcoh/qr-stream/react';
 
-<QrStreamSender accept=".json" />
+<QrStreamSender accept=".json" frameText="QR Stream transfer — open the app" />
 ```
 
-Payloads are JSON only. The UI pre-checks the raw cap; the writer enforces the
-wire cap. The receiver completes when the fountain decodes, not when the last
-frame is shown.
+`frameText` is an optional public label at the start of every frame. Scanners
+that render raw bytes show the prose before the binary. It is limited to 100
+UTF-8 bytes, costs payload (about 14% more frames at `fast`), and is not
+encrypted or authenticated. Empty or omitted keeps the wire 1 layout.
+
+The demo targets JSON; the codec is byte-agnostic. The UI pre-checks the raw
+cap; the writer enforces the wire cap. The receiver completes when the fountain
+decodes, not when the last frame is shown.
 
 ## Custom modal and custom controls
 
@@ -81,6 +87,9 @@ const [settings, setSettings] = useState({
 - `settings` makes the mapping controlled; render your own slider/checkboxes.
 - If a dev needs to replace the entire sender UI, use the hooks + low-level
   renderer; do not fork the component.
+- If the dialog stays mounted, pass `active={open}` to the sender and
+  `enabled={open}` to the receiver. Closing stops the stream and camera but keeps
+  the form and reader state.
 
 ## GIF art
 
@@ -108,6 +117,34 @@ const controller = renderQrStream({ writer, canvas, art });
 controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
 ```
 
+## GIF export
+
+Install the optional `gifenc` peer, then encode the same packets to GIF bytes:
+
+```ts
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const preview = await encodeQrStreamGif({
+  writer,
+  art,
+  artOptions: { maxDarkLuma: 0.4, duotone: true },
+  durationSeconds: 8,
+  fps: 10,
+  scale: 4,
+});
+const blob = new Blob([preview.bytes], { type: 'image/gif' });
+```
+
+`alignArtLoop` defaults to true and extends the frame count to the next whole art
+period. For a transfer, use `frames: Math.ceil(writer.k * 1.25)` for a looping
+GIF or `1.75 × K` for a one-pass viewer. Plain black/white frames are the most
+reliable; art is quantized to 256 colours. `maxBytes` and `maxFrames` guard the
+output. The GIF is a recording: encrypt sensitive transfers first, and show it
+at 100% / actual size.
+
+For a custom encoder, `createQrStreamFrames` from `/qr` yields finite, timed RGBA
+frames; `encodeGif` accepts any frame iterable.
+
 ## Offline checklist
 
 1. Serve over HTTPS (or localhost) once so `getUserMedia` is allowed.
@@ -125,8 +162,9 @@ controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
 - **Secure context is mandatory for the camera.** HTTPS or localhost.
 - **Caps.** 1 MiB compressed wire, 8 MiB raw input, 8 MiB decoded. Older `0.2.0`
   receivers still cap encrypted plaintext at 1 MiB.
-- **Version compatibility.** `1.0.0-rc.2`, `1.0.0-rc.1`, and `0.2.0` interoperate
-  for plaintext; `0.1.x` encrypted streams are incompatible. Update both devices.
+- **Version compatibility.** `1.0.0-rc.4` reads wire 1 and wire 2. Wire 1 (no
+  `frameText`) interoperates with rc.3, rc.2, rc.1, and `0.2.0`; wire 2 needs
+  rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both devices.
 - **One file per transfer.** No resume across reload, history, chat, or two-way.
 - **GIF clamp.** High clamp and duotone look better but reduce contrast; the
   camera is the final judge.
@@ -147,7 +185,8 @@ GIF, and payload failures have their own codes (`CAMERA_*`, `DECODER_FAILED`,
 
 ## Do not
 
-- Change the wire format or packet layout to solve a UI problem.
+- Change the wire format or packet layout without a version bump, a design doc,
+  and a frozen fixture.
 - Add a decoder dependency to `/browser` without keeping it optional.
 - Assume a receiver can acknowledge frames.
 - Rely on camera or `ImageDecoder` support in Node or CI; use the loopback

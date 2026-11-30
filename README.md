@@ -1,12 +1,14 @@
 # qr-stream
 
-Move a JSON file between two devices with **no network, no pairing, no NFC, no
+Move a file between two devices with **no network, no pairing, no NFC, no
 Bluetooth**. One screen animates a sequence of QR codes; the other device's
-camera reads them and rebuilds the file.
+camera reads them and rebuilds the file. The demo uses JSON; the codec is
+byte-agnostic.
 
 This is a library plus a demo PWA. The codec is DOM-free and runs in Node, so
 the reliability claims below are proven by tests rather than by hoping.
 
+- [How it works](#how-it-works)
 - [Why it works](#why-it-works)
 - [30-second sender](#30-second-sender)
 - [Install the demo](#install-the-demo)
@@ -15,6 +17,8 @@ the reliability claims below are proven by tests rather than by hoping.
 - [Browser support](#browser-support)
 - [Library API](#library-api)
 - [React API](#react-api)
+- [GIF module art](#gif-module-art)
+- [Export a GIF](#export-a-gif)
 - [Errors and recovery](#errors-and-recovery)
 - [Offline checklist](#offline-checklist)
 - [Presets](#presets)
@@ -31,6 +35,160 @@ the reliability claims below are proven by tests rather than by hoping.
 - [Contributing](CONTRIBUTING.md)
 - [Support](SUPPORT.md)
 - [Release guide](docs/release.md)
+
+## How it works
+
+### The short version
+
+A file is a message cut into equal-sized blocks. Each QR frame carries one block,
+or a mixed block made by XORing several blocks together. The receiver photographs
+whatever frames it can, in any order; once it has enough independent pieces, it
+solves the original blocks, unpacks the file, and verifies it.
+
+A useful analogy is a puzzle. The sender does not insist on a particular piece;
+it shuffles numbered pieces and sometimes hands you a piece that is a blend of
+several others. Missing a frame is not a failure, it is an erasure. Enough
+independent pieces reconstruct the picture.
+
+This is a one-way optical link: screen to camera. There is no network protocol,
+no pairing, and no back channel. The sender loops until a human stops it.
+
+### What a normal QR scanner sees
+
+By default, each frame is a standard QR code (ISO/IEC 18004, byte mode, ECC L)
+carrying a custom binary packet, not a URL or text:
+
+```text
+"QS" | version | flags | sessionId | symbolIdx | K | blockSize | payloadLen | payload | CRC-32
+```
+
+A normal phone scanner may detect the code and then show nothing useful, show
+garbled text, or offer no action. `BarcodeDetector` is not enough: it exposes only
+`rawValue` as a string, and a binary packet is not valid UTF-8. This repository
+measured it finding a frame and returning an empty string. A decoder that returns
+raw bytes, such as ZXing, can extract the packet.
+
+If the sender sets `frameText`, the stream switches to **wire 2** and every frame
+starts with up to 100 readable UTF-8 bytes before the binary:
+
+```text
+"QR Stream transfer — open the app" | 0x00 | "QS" | version | ... | CRC-32
+```
+
+Scanners that render raw bytes then show the prose first and the XOR data after
+it. The label is public and unauthenticated, and it costs payload: at `fast`,
+100 bytes is about 14% more frames. Empty text keeps the wire 1 layout
+byte-for-byte, so a no-text stream remains readable by older receivers.
+
+One packet is one symbol, not the file. The first frames carry the source blocks
+(block 0 carries the metadata), but the rest of the payload is spread across later
+frames. The receiver needs roughly **1.75 × K** independent symbols, in any order,
+before it can finish. A scanner that expects one QR code to contain the whole
+payload cannot do it.
+
+### Can I write my own receiver?
+
+Yes. The wire format is documented in [`docs/wire-format.md`](docs/wire-format.md);
+the app is a reference implementation, not a gatekeeper. A compatible receiver
+needs:
+
+1. a QR decoder that returns raw bytes (ZXing, zxing-cpp, ...);
+2. the packet parser and CRC-32 validation;
+3. a session lock and deduplication by `symbolIdx`;
+4. the fountain decoder — systematic LT symbols, uniform degree `1..K`, subsets
+   derived from `splitmix32(sessionId ^ symbolIdx)`; peeling, then Gaussian
+   elimination over GF(2) when peeling stalls;
+5. reassembly, metadata parsing, gzip, optional AES-GCM, and SHA-256 verification.
+
+The PRNG and degree distribution must match exactly; the crypto is standard. Or
+depend on `@orozcoh/qr-stream` and get the reader for free. A different sender also
+works if it emits the same wire format.
+
+### The file's journey
+
+Sender:
+
+```text
+file bytes
+  → gzip (only if it shrinks the payload)
+  → AES-256-GCM (only when a passphrase is given)
+  → varint(metaLen) ‖ metadata ‖ wire bytes
+  → K equal blocks of blockSize
+  → systematic LT symbols: 0..K−1 raw, K.. XOR combinations
+  → packet: header ‖ payload ‖ CRC-32 (wire 1)
+            or text ‖ 0x00 ‖ header ‖ payload ‖ CRC-32 (wire 2)
+  → QR byte mode, fixed version, ECC L
+  → screen at the preset's fps
+```
+
+Receiver:
+
+```text
+camera frames
+  → ZXing raw bytes
+  → packet parse + CRC gate (bad frames become erasures)
+  → session lock + dedupe
+  → fountain decode (peeling / GF(2) elimination)
+  → assemble K blocks
+  → metadata + wire bytes
+  → AES-GCM decrypt (wrong passphrase is a retry, not a rescan)
+  → gunzip
+  → SHA-256 + plainLen check
+  → file
+```
+
+The metadata lives inside block 0, so it costs no extra frames. It contains the
+filename, original and compressed lengths, SHA-256, and — when encrypted — the
+PBKDF2 salt, AES-GCM nonce, and iteration count.
+
+### The technical stack
+
+| Layer | What is used |
+| --- | --- |
+| Optical transport | Screen → camera; no network, pairing, NFC, or Bluetooth |
+| QR code | ISO/IEC 18004 byte mode; `qrcode-generator`; versions 20–40; ECC L; one fixed version per stream |
+| Framing | 16-byte header (`QS` magic, session, symbol index, K, block size); optional 1–100-byte text prefix (wire 2); CRC-32 (IEEE 802.3) per frame |
+| Fountain code | Systematic Luby Transform; `splitmix32`; degree uniform over `1..K`; GF(2) peeling + Gaussian elimination; ~1.75× overhead |
+| Compression | gzip / DEFLATE through `CompressionStream` and `DecompressionStream`; only when smaller |
+| Encryption | AES-256-GCM; the compressed payload is encrypted once, not per block |
+| Key derivation | PBKDF2-HMAC-SHA-256, 600,000 iterations, 16-byte salt |
+| Nonce and tag | 12-byte GCM nonce, 16-byte tag; the metadata block is authenticated as AAD |
+| Integrity | SHA-256 of the original bytes plus the `plainLen` check |
+| Decoder | `zxing-wasm` (optional peer); raw bytes only; `BarcodeDetector` is unsuitable |
+| Runtime | PWA + service worker, HTTPS camera, Web Crypto, `CompressionStream`; React 18/19 for the components |
+| Optional GIF art | WebCodecs `ImageDecoder`; `createImageBitmap` static fallback; per-module RGBA with a luminance clamp |
+
+The exact packet layout, metadata fields, and receiver bounds are in
+[`docs/wire-format.md`](docs/wire-format.md). Presets and capacities are in
+[Presets](#presets); the transfer budgets are in [Limits](#limits).
+
+### Encryption and integrity
+
+```text
+key = PBKDF2-SHA-256(passphrase.normalize('NFKC').trim(), salt, 600000) → AES-256-GCM
+```
+
+The metadata block is GCM additional authenticated data, so changing the filename,
+lengths, hash, salt, or nonce fails decryption instead of silently changing what
+the receiver displays or saves. The whole compressed payload is encrypted once,
+because a repair symbol is the XOR of several ciphertext blocks; per-block nonces
+would make fountain decoding depend on decryption and deadlock. Decryption happens
+after the fountain has reassembled the ciphertext. A wrong passphrase is reported
+as a wrong key and can be retried without rescanning; SHA-256 is the final
+correctness gate. The optional frame text is **not** encrypted: it is a public
+label, outside the AAD and outside the passphrase.
+
+Encryption protects against a bystander recording the screen. It does not protect
+against a weak spoken passphrase (a three-word phrase is crackable offline), does
+not authenticate the sender, and has no forward secrecy. The full threat model is
+in [`docs/threat-model.md`](docs/threat-model.md).
+
+### What this is not
+
+- Not a network protocol: there is no connection, handshake, or back channel.
+- Not DRM: the wire format is open; anyone can implement a compatible receiver.
+- Not a backup tool: one file per transfer, no resume, no history, no chat.
+- Not confidential without a passphrase; a screen is visible to anyone in the room.
 
 ## Why it works
 
@@ -121,8 +279,9 @@ npm install @orozcoh/qr-stream
 ```
 
 The codec entry has no dependencies. The React entry needs React 18 or newer,
-and the decoder needs `zxing-wasm` (see [Decoders](#decoders)). Neither is
-installed for you, so a project that only encodes ships neither.
+the decoder needs `zxing-wasm` (see [Decoders](#decoders)), and GIF export needs
+`gifenc` as an optional peer. None are installed for you, so a project that only
+encodes ships none of them.
 
 ## Entry points
 
@@ -130,13 +289,15 @@ installed for you, so a project that only encodes ships neither.
 | --- | --- | --- |
 | `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | No |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | No canvas |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. | No canvas |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Yes |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | No |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`, the optional decoder. | Yes |
 
 The root entry is DOM-free and runs in Node 20+. Only `/browser/zxing` imports
-`zxing-wasm`, so a sender-only bundle never ships the decoder. See the
+`zxing-wasm`, and only `/gif-export` imports `gifenc`, so a sender-only bundle
+ships neither. See the
 [integration guide](docs/integration.md#1-choose-an-entry-point) for choosing
 between the packaged components, the hooks, and the headless controller.
 
@@ -172,22 +333,24 @@ transfer because of art.
 
 | Version | Status | React peer | Wire compatibility |
 | --- | --- | --- | --- |
-| `1.0.0-rc.3` | Pre-release (`next`; not `latest`) | `>=18` | Same wire format as rc.2, rc.1 and `0.2.0`; plaintext ≤1 MiB interops both ways. |
-| `1.0.0-rc.2` | Previous pre-release | `>=18` | Same wire format as rc.3, rc.1 and `0.2.0`. |
-| `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
+| `1.0.0-rc.4` | Pre-release (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.3` | Previous pre-release | `>=18` | Wire 1 only; same as rc.2, rc.1 and `0.2.0`. |
+| `1.0.0-rc.2` | Previous pre-release | `>=18` | Wire 1 only; same as rc.3, rc.1 and `0.2.0`. |
+| `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 wire 1 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
 
-`1.0.0-rc.3` is a release candidate, not the final release. It is published
+`1.0.0-rc.4` is a release candidate, not the final release. It is published
 under the `next` dist-tag; `npm install @orozcoh/qr-stream` still resolves
 `latest` to `0.2.0` until `1.0.0` is published. The notes are the
-[`1.0.0-rc.3` changelog section](CHANGELOG.md#100-rc3--2026-11-29), and the
+[`1.0.0-rc.4` changelog section](CHANGELOG.md#100-rc4--2026-11-30), and the
 release procedure is in [docs/release.md](docs/release.md). The intermediate
 internal milestones never reached npm.
 
-`1.0.0-rc.3` keeps the same wire format and the payload budgets described in
-[Limits](#limits). An RC stream is readable
-by a `0.2.0` receiver when the plaintext is at most 1 MiB — for encrypted and
-unencrypted transfers alike. The encryption format did not change, but 0.2's
-1 MiB plaintext cap still applies to any encrypted stream it receives. Set
+`1.0.0-rc.4` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
+compatibility described in [Limits](#limits): it is readable by a `0.2.0`
+receiver when the plaintext is at most 1 MiB, for encrypted and unencrypted
+transfers alike. A stream with `frameText` is wire 2 and requires rc.4 or newer.
+The encryption format did not change, but 0.2's 1 MiB plaintext cap still
+applies to any encrypted stream it receives. Set
 `limits: { maxInputBytes: 1024 * 1024 }` on the sender if every transfer must
 stay readable by an older device. See
 [Limits and version compatibility](docs/integration.md#5-limits-and-version-compatibility).
@@ -207,11 +370,14 @@ const writer = await createQrStreamWriter(bytes, {
   filename: 'report.json',
   preset: 'balanced',          // 'fast' | 'balanced' | 'dense' | 'extreme'
   passphrase: 'optional',      // omit for a clear transfer
+  frameText: 'optional',       // public label at the start of every frame; wire 2
 });
 
 writer.k;            // number of source blocks
 writer.blockSize;    // bytes per frame
 writer.version;      // QR version the preset encoded into every packet
+writer.wireVersion;  // 1 without frame text, 2 with it
+writer.frameText;    // normalized label actually carried ('' on wire 1)
 writer.wireBytes;    // compressed body before encryption; equals meta.wireLen
 writer.payloadBytes; // varint + metadata + wire body (and GCM tag when encrypted)
 writer.packets();    // infinite async generator of packet bytes (low-level use)
@@ -259,12 +425,15 @@ const createDecoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.
   accept=".json"                           // optional; omitted accepts any file
   maxBytes={512 * 1024}                    // optional tighter cap
   limits={{ maxInputBytes: 1024 * 1024 }}  // optional tighter budget
+  frameText="QR Stream transfer — open the app" // optional public label; wire 2
+  active={isOpen}                          // stop when a modal closes; keep the form
   strings={{ start: 'Start' }}             // any label is translatable
   formatError={(error) => t(`error.${error.code}`)}
 />
 
 <QrStreamReceiver
   decoder={createDecoder}
+  enabled={isOpen}                         // release the camera when closed
   formatError={(error) => t(`error.${error.code}`)}
   onComplete={(data, filename) => save(data, filename)}
 />
@@ -295,11 +464,15 @@ camera, and always offers a one-tap "switch camera" over the preview. On Android
 where several rear modules are advertised, the wrong one frequently will not
 focus close enough to scan — that button is the fix.
 
+The receiver always shows the password field, with an `optional` placeholder.
+An encrypted transfer prompts `Enter file password`; the same field stays visible
+through retries, and a wrong key adds the mismatch warning without hiding it.
+
 Hooks, when you want your own layout:
 
 ```ts
 useQrStreamWriter({ data, filename, preset, passphrase, limits }) // { writer, error, pending }
-useQrStreamReader({ passphrase, limits })                         // { progress, solveRate, result, wrongKey, stale, error, add, retryKey, reset }
+useQrStreamReader({ passphrase, limits })                         // { progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset }
 useCameraReader({ deviceId, onSymbol, createDecoder, enabled })   // { videoRef, devices, start, stop, error, ... }
 ```
 
@@ -340,9 +513,10 @@ const [settings, setSettings] = useState({
 
 Smooth playback is the only mode: the QR matrix holds for each packet while the
 GIF keeps its own frame clock, so colours move at the GIF's pace instead of the
-stream's. Defaults are clamp 20% (range 10–70), duotone off, and finder/timing
-patterns black. Without a selected GIF the sender streams the normal plain code.
-The picker keeps the GIF on the sender's device; nothing is transmitted.
+stream's. Component defaults are clamp 20% (range 10–70), duotone off, and
+finder/timing patterns black; the demo starts at 60% with duotone on. Without a
+selected GIF the sender streams the normal plain code. The picker keeps the GIF
+on the sender's device; nothing is transmitted.
 
 For a user-uploaded GIF, `art` without a `gif` source is the intended path. The
 panel validates type and size (20 MiB default, `maxGifBytes` to change), shows
@@ -367,6 +541,91 @@ CORS-enabled; a `Blob`/`File` needs no network, which is what the picker uses.
 The dark clamp guarantees contrast; above ~40% the page marks it risky, and a
 camera receiver may start dropping frames. `matrixToArtRGBA` is exported from
 `/qr` for hosts with their own frame source.
+
+## Export a GIF
+
+`@orozcoh/qr-stream/gif-export` writes the same packets as the live sender into
+a finite GIF. It is DOM-free and runs in Node, a worker, or a browser. Install
+the optional encoder peer:
+
+```bash
+npm install gifenc
+```
+
+The demo wires this into its **Send** panel as a single **Download GIF** action.
+It exports the full transfer (`K + 25%` frames at 10 fps), reads the sender's
+current writer, art, and mapping settings through `QrStreamSender`'s
+`createExportSnapshot()` ref, and downloads the result. The exported GIF
+therefore matches the live preview. The demo starts at 60% dark clamp with
+duotone enabled, hides the idle sender stage until **Start stream**, and shows
+the File and GIF art pickers side by side with a red X / green tick and a small
+filename underneath.
+
+A preview loop with the current art settings:
+
+```ts
+import { createQrStreamWriter } from '@orozcoh/qr-stream';
+import { createGifArt } from '@orozcoh/qr-stream/gif';
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const writer = await createQrStreamWriter(bytes, {
+  filename: 'report.json',
+  preset: 'balanced',
+});
+const art = await createGifArt('/stamp.gif', {
+  size: writer.version * 4 + 17,
+});
+
+const preview = await encodeQrStreamGif({
+  writer,
+  art,
+  artOptions: { maxDarkLuma: 0.4, duotone: true },
+  durationSeconds: 8,
+  fps: 10,
+  scale: 4,
+});
+```
+
+`alignArtLoop` defaults to true. The exporter extends the frame count to the next
+whole art period, so the GIF loops without an art discontinuity; `durationSeconds`
+and `frames` are minimums. The result reports `frameCount`, `durationMs`,
+`artLoops`, and `alignedToArt`. Set `alignArtLoop: false` for an exact duration
+and a hard cut.
+
+A transfer loop uses the source symbols plus a repair margin. Use `1.25 × K` for
+a looping GIF or `1.75 × K` when the viewer may play it once:
+
+```ts
+const transfer = await encodeQrStreamGif({
+  writer,
+  frames: Math.ceil(writer.k * 1.25),
+  fps: 10,
+  scale: 4,
+});
+```
+
+Plain frames use a fixed two-colour palette and are the most reliable. Art is
+quantized to 256 colours. `maxBytes` defaults to 64 MiB and `maxFrames` to
+10,000; both reject before returning an oversized result.
+
+The bytes are yours to download:
+
+```ts
+const blob = new Blob([preview.bytes], { type: 'image/gif' });
+const url = URL.createObjectURL(blob);
+const link = Object.assign(document.createElement('a'), {
+  href: url,
+  download: 'report.gif',
+});
+link.click();
+setTimeout(() => URL.revokeObjectURL(url), 1000);
+```
+
+Show the GIF at 100% / actual size. Chat previews and image resamplers can blur
+the modules. A GIF is a recording: if the transfer is unencrypted, anyone with
+the file can recover the payload, so encrypt sensitive transfers first.
+`createQrStreamFrames` from `/qr` yields finite, timed RGBA frames for APNG,
+video, or a custom encoder; `encodeGif` accepts any frame iterable.
 
 ## Errors and recovery
 
@@ -485,10 +744,10 @@ fails, start with
 
 | Preset | QR version | Bytes/frame | Default fps | Blocks for 1 MiB |
 |---|---|---|---|---|
-| `fast` | 20 | 838 | 15 | ~1252 |
-| `balanced` | 25 | 1253 | 12 | ~838 |
-| `dense` | 30 | 1712 | 10 | ~614 |
-| `extreme` | 40 | 2933 | 6 | ~358 |
+| `fast` | 20 | 838 | 15 | ~1252 no text / ~1424 with 100 B text |
+| `balanced` | 25 | 1253 | 12 | ~838 / ~911 |
+| `dense` | 30 | 1712 | 10 | ~614 / ~652 |
+| `extreme` | 40 | 2933 | 6 | ~358 / ~371 |
 
 All presets use error-correction level **L**. Every frame carries a CRC-32, so a
 misread frame is dropped and becomes an erasure the fountain code absorbs;
@@ -690,15 +949,17 @@ subpath exports are checked statically against the tarball.
   the writer, and `limits.maxWireBytes` / `limits.maxDecodedBytes` on the
   reader, may lower a default but never raise it. A limit that is not a positive
   integer at or below the hard ceiling is rejected with `INVALID_ARGUMENT`.
-- **0.2 interop:** the wire format and encryption format are unchanged. A 1.0
-  stream is readable by a 0.2 receiver for plaintext up to 1 MiB, encrypted or
-  not — 0.2 still enforces its 1 MiB plaintext cap on encrypted input. For a
-  mixed-version fleet, opt down with `limits: { maxInputBytes: 1024 * 1024 }`
-  on the sender.
+- **0.2 interop:** a no-text 1.0 stream is wire 1 and keeps the encryption
+  format, so a 0.2 receiver reads it for plaintext up to 1 MiB, encrypted or
+  not — 0.2 still enforces its 1 MiB plaintext cap on encrypted input. A stream
+  with `frameText` is wire 2 and needs a 1.0 rc.4+ receiver. For a mixed-version
+  fleet, leave `frameText` empty and opt down with
+  `limits: { maxInputBytes: 1024 * 1024 }` on the sender.
 - **1 MiB on the wire is minutes, not seconds.** At the `fast` preset an
   incompressible megabyte is K = 1252 blocks, roughly 146 seconds of scanning at
-  1.75x overhead. JSON compresses 3-8x, so a typical 1 MiB document finishes in
-  15-30 seconds. The sender shows the estimate once the file is loaded.
+  1.75x overhead. A 100-byte frame text raises K to 1424, about 14% longer. JSON
+  compresses 3-8x, so a typical 1 MiB document finishes in 15-30 seconds. The
+  sender shows the estimate once the file is loaded.
 - Encryption protects against a bystander recording the screen. It does not
   protect against a weak passphrase: a spoken three-word phrase is crackable
   offline in about a day. Six words or a random passphrase.

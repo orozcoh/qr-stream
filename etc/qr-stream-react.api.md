@@ -4,8 +4,35 @@
 
 ```ts
 
+import { ForwardRefExoticComponent } from 'react';
 import { JSX } from 'react';
 import type { ReactElement } from 'react';
+import { RefAttributes } from 'react';
+
+// @public
+export interface ArtFrame {
+    // (undocumented)
+    data: Uint8ClampedArray;
+}
+
+// @public (undocumented)
+export interface ArtRasterOptions {
+    duotone?: boolean;
+    keepFunctionPatternsBlack?: boolean;
+    maxDarkLuma?: number;
+    quietZone?: number;
+}
+
+// @public
+export interface ArtSource {
+    readonly durationMs: number;
+    // (undocumented)
+    frameAt(index: number): ArtFrame;
+    // (undocumented)
+    readonly frameCount: number;
+    frameIndexAt(elapsedMs: number): number;
+    readonly size: number;
+}
 
 // @public
 export interface CameraCapabilities {
@@ -100,6 +127,14 @@ export interface FrameDecoder {
     dispose?(): void;
 }
 
+// @public
+export interface GifArt extends ArtSource {
+    // (undocumented)
+    readonly animated: boolean;
+    // (undocumented)
+    readonly truncated: boolean;
+}
+
 // @public (undocumented)
 export function isQrStreamError(value: unknown): value is QrStreamError;
 
@@ -151,6 +186,26 @@ export interface QrStreamErrorOptions {
     recovery?: QrStreamRecovery;
 }
 
+// @public
+export interface QrStreamExportSnapshot {
+    // (undocumented)
+    art: GifArt | null;
+    // (undocumented)
+    artOptions: ArtRasterOptions;
+    // (undocumented)
+    filename: string;
+    // (undocumented)
+    fps: number;
+    // (undocumented)
+    preset: PresetName;
+    // (undocumented)
+    settings: QrStreamArtSettings;
+    // (undocumented)
+    version: number;
+    // (undocumented)
+    writer: QrStreamWriter;
+}
+
 // @public (undocumented)
 export function QrStreamReceiver(input: QrStreamReceiverProps): JSX.Element;
 
@@ -161,6 +216,7 @@ export interface QrStreamReceiverProps {
     className?: string;
     decoder(): Promise<FrameDecoder>;
     download?: boolean;
+    enabled?: boolean;
     formatError?(error: QrStreamError): string;
     limits?: ReaderLimits;
     // (undocumented)
@@ -175,7 +231,7 @@ export interface QrStreamReceiverProps {
 export type QrStreamRecovery = 'retry' | 'retry-passphrase' | 'rescan' | 'change-input' | 'change-camera' | 'grant-permission' | 'upgrade-browser' | 'upgrade-library' | 'none';
 
 // @public (undocumented)
-export function QrStreamSender(input: QrStreamSenderProps): JSX.Element;
+export const QrStreamSender: ForwardRefExoticComponent<QrStreamSenderProps & RefAttributes<QrStreamSenderHandle>>;
 
 // @public
 export interface QrStreamSenderArtOptions {
@@ -190,13 +246,22 @@ export interface QrStreamSenderArtOptions {
     settings?: QrStreamArtSettings;
 }
 
+// @public
+export interface QrStreamSenderHandle {
+    createExportSnapshot(options?: {
+        signal?: AbortSignal;
+    }): Promise<QrStreamExportSnapshot | null>;
+}
+
 // @public (undocumented)
 export interface QrStreamSenderProps {
     accept?: string;
+    active?: boolean;
     art?: boolean | QrStreamSenderArtOptions;
     // (undocumented)
     className?: string;
     formatError?(error: QrStreamError): string;
+    frameText?: string;
     limits?: TransferLimits;
     maxBytes?: number;
     onRunningChange?(running: boolean): void;
@@ -241,12 +306,15 @@ export interface QrStreamStrings {
     diagnostics: string;
     // (undocumented)
     diagnosticsHint: string;
+    enterPassword: string;
     // (undocumented)
     file: string;
     // (undocumented)
     fileTooLarge: string;
     // (undocumented)
     fileTypeRejected: string;
+    frameText: string;
+    frameTextHint: string;
     // (undocumented)
     gifHint: string;
     gifLabel: string;
@@ -280,6 +348,7 @@ export interface QrStreamStrings {
     saveFile: string;
     // (undocumented)
     scanning: string;
+    selectFile: string;
     speed: string;
     // (undocumented)
     stale: string;
@@ -289,10 +358,6 @@ export interface QrStreamStrings {
     stop: string;
     // (undocumented)
     stopToChange: string;
-    // (undocumented)
-    switchCamera: string;
-    // (undocumented)
-    switching: string;
     // (undocumented)
     switchToNew: string;
     // (undocumented)
@@ -323,6 +388,7 @@ export interface QrStreamWriter {
     encrypted: boolean;
     // (undocumented)
     flags: number;
+    frameText: string;
     k: number;
     // (undocumented)
     meta: StreamMeta;
@@ -335,6 +401,7 @@ export interface QrStreamWriter {
     sessionId: number;
     version: number;
     wireBytes: number;
+    wireVersion: 1 | 2;
 }
 
 // @public
@@ -437,6 +504,7 @@ export interface UseQrStreamReaderResult {
     add(bytes: Uint8Array): void;
     // (undocumented)
     error: QrStreamError | null;
+    needsPassphrase: boolean;
     // (undocumented)
     progress: {
         solved: number;
@@ -467,6 +535,7 @@ export interface UseQrStreamWriterOptions {
     data: Uint8Array | null;
     // (undocumented)
     filename: string;
+    frameText?: string;
     limits?: TransferLimits;
     // (undocumented)
     passphrase?: string;

@@ -14,18 +14,18 @@ what is explicitly out of scope, lives in
 
 | Version | Supported | Notes |
 | --- | --- | --- |
-| `1.0.0-rc.1` | Pre-release, will receive fixes once published | Will be published under the `next` dist-tag as a release candidate; publication is pending. `npm view @orozcoh/qr-stream version` still reports `0.2.0` for `latest` until the final `1.0.0` publish. |
+| `1.0.0-rc.4` | Pre-release, will receive fixes once published | Will be published under the `next` dist-tag as a release candidate. `npm view @orozcoh/qr-stream version` still reports `0.2.0` for `latest` until the final `1.0.0` publish. |
 | `0.2.x` | Yes, until `1.0.0` ships | The registry's current `latest`. Receives security fixes until `1.0.0` is published, then becomes unsupported. |
-| `0.3.0` | Never published | An internal milestone that never reached npm; use `1.0.0-rc.1` instead. |
-| `0.1.x` and older | No | Unsupported; upgrade to `0.2.x` today, or to `1.0.0-rc.1` for the release candidate. |
+| `0.3.0` | Never published | An internal milestone that never reached npm; use `1.0.0-rc.4` instead. |
+| `0.1.x` and older | No | Unsupported; upgrade to `0.2.x` today, or to `1.0.0-rc.4` for the release candidate. |
 
-Only the newest patch of a supported line receives fixes. **`1.0.0-rc.1` is a
-pre-release that has not been published yet, and `0.2.x` is still the
-registry's `latest`; `0.2.x` receives security fixes now, and the RC will too
-once it is published, until the final `1.0.0`.** The wire format is unchanged
-between `0.2` and `1.0`, so upgrading is a package change rather than a protocol
-migration for plaintext payloads up to 1 MiB. See
-[Version compatibility](README.md#version-compatibility).
+Only the newest patch of a supported line receives fixes. **`1.0.0-rc.4` is a
+pre-release, and `0.2.x` is still the registry's `latest`; `0.2.x` receives
+security fixes now, and the RC will too once it is published, until the final
+`1.0.0`.** Wire 1 is unchanged between `0.2` and `1.0`, so a no-text upgrade is
+a package change rather than a protocol migration for plaintext payloads up to
+1 MiB. Wire 2 adds the opt-in public frame text and requires a rc.4 or newer
+receiver. See [Version compatibility](README.md#version-compatibility).
 
 The demo deployment at `qr-stream.digitalerror.xyz` tracks `main`. Reports about
 the deployed origin — security headers, the service worker, the CSP, or a
