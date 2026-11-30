@@ -23,6 +23,19 @@ async function downloadGif(page: Page): Promise<Buffer> {
   return readFileSync(path as string);
 }
 
+test('the demo centers the GIF export controls in the sender panel', async ({ page }) => {
+  await openReadySender(page);
+
+  const section = await page.locator('.app-export').boundingBox();
+  const inner = await page.locator('.app-export__inner').boundingBox();
+  expect(section).not.toBeNull();
+  expect(inner).not.toBeNull();
+  expect(inner!.x + inner!.width / 2).toBeCloseTo(section!.x + section!.width / 2, 0);
+  expect(await page.locator('.app-export__inner').evaluate((element) => getComputedStyle(element).textAlign)).toBe(
+    'center',
+  );
+});
+
 test('the demo downloads a preview GIF with the current settings', async ({ page }) => {
   await openReadySender(page);
 

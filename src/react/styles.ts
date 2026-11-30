@@ -99,6 +99,8 @@ const CSS = `
   display: grid;
   gap: 6px;
   width: 100%;
+  max-width: var(--qrs-width);
+  margin-inline: auto;
   text-align: left;
 }
 

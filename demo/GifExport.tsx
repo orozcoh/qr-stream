@@ -91,78 +91,80 @@ export function GifExport({ senderRef }: GifExportProps) {
 
   return (
     <section className="app-export" aria-label="GIF export">
-      <div className="app-export__row">
-        <label className="app-export__label" htmlFor={modeId}>
-          GIF mode
-        </label>
-        <select
-          id={modeId}
-          className="app-export__select"
-          value={mode}
-          disabled={busy}
-          onChange={(event) => setMode(event.target.value as Mode)}
-        >
-          <option value="preview">Preview loop (8 s)</option>
-          <option value="transfer">Full transfer</option>
-        </select>
-      </div>
-
-      {mode === 'transfer' ? (
-        <label className="app-export__check">
-          <input
-            type="checkbox"
-            checked={useArt}
+      <div className="app-export__inner">
+        <div className="app-export__row">
+          <label className="app-export__label" htmlFor={modeId}>
+            GIF mode
+          </label>
+          <select
+            id={modeId}
+            className="app-export__select"
+            value={mode}
             disabled={busy}
-            onChange={(event) => setUseArt(event.target.checked)}
-          />
-          <span>Use current art</span>
-        </label>
-      ) : null}
+            onChange={(event) => setMode(event.target.value as Mode)}
+          >
+            <option value="preview">Preview loop (8 s)</option>
+            <option value="transfer">Full transfer</option>
+          </select>
+        </div>
 
-      <p className="app-export__note">
-        {mode === 'preview'
-          ? 'Current art and settings, 8 second loop.'
-          : 'K + 25% frames, plain unless current art is enabled.'}
-      </p>
-
-      <div className="app-export__row">
-        <button
-          type="button"
-          className="app__button app__button--primary"
-          data-testid="download-gif"
-          disabled={busy}
-          onClick={() => void start()}
-        >
-          {busy ? 'Encoding…' : 'Download GIF'}
-        </button>
-        {busy ? (
-          <button type="button" className="app__button" onClick={cancel}>
-            Cancel
-          </button>
+        {mode === 'transfer' ? (
+          <label className="app-export__check">
+            <input
+              type="checkbox"
+              checked={useArt}
+              disabled={busy}
+              onChange={(event) => setUseArt(event.target.checked)}
+            />
+            <span>Use current art</span>
+          </label>
         ) : null}
+
+        <p className="app-export__note">
+          {mode === 'preview'
+            ? 'Current art and settings, 8 second loop.'
+            : 'K + 25% frames, plain unless current art is enabled.'}
+        </p>
+
+        <div className="app-export__row">
+          <button
+            type="button"
+            className="app__button app__button--primary"
+            data-testid="download-gif"
+            disabled={busy}
+            onClick={() => void start()}
+          >
+            {busy ? 'Encoding…' : 'Download GIF'}
+          </button>
+          {busy ? (
+            <button type="button" className="app__button" onClick={cancel}>
+              Cancel
+            </button>
+          ) : null}
+        </div>
+
+        {progress !== null ? (
+          <p className="app-export__status" role="status">
+            Encoding frame {progress.frame}
+            {progress.total === undefined ? '' : ` / ${progress.total}`}…
+          </p>
+        ) : null}
+
+        {error !== null ? (
+          <p className="app-export__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        {result !== null ? (
+          <p className="app-export__status" data-testid="gif-export-status" role="status">
+            Downloaded {result.frameCount} frames · {formatDuration(result.durationMs)} ·{' '}
+            {formatBytes(result.bytes.length)}
+          </p>
+        ) : null}
+
+        <p className="app-export__note">GIFs are recordings. Encrypt sensitive payloads.</p>
       </div>
-
-      {progress !== null ? (
-        <p className="app-export__status" role="status">
-          Encoding frame {progress.frame}
-          {progress.total === undefined ? '' : ` / ${progress.total}`}…
-        </p>
-      ) : null}
-
-      {error !== null ? (
-        <p className="app-export__error" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {result !== null ? (
-        <p className="app-export__status" data-testid="gif-export-status" role="status">
-          Downloaded {result.frameCount} frames · {formatDuration(result.durationMs)} ·{' '}
-          {formatBytes(result.bytes.length)}
-        </p>
-      ) : null}
-
-      <p className="app-export__note">GIFs are recordings. Encrypt sensitive payloads.</p>
     </section>
   );
 }

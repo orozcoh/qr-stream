@@ -25,6 +25,12 @@
 - `useQrStreamReader` exposes `needsPassphrase` so headless hosts can match the
   packaged receiver's behavior.
 
+### Demo polish
+
+- The receiver camera picker uses the same 360px control width as the password
+  field and primary buttons.
+- The demo's GIF export controls are centered under the sender.
+
 ## 1.0.0-rc.3 — 2026-11-29
 
 **Release candidate.** Adds the continuously moving receiver scan bar and the
