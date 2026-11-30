@@ -83,7 +83,10 @@ export function encodePacket(packet: Packet): Uint8Array {
   view.setUint16(offset + 12, packet.blockSize);
   view.setUint16(offset + 14, payload.length);
   bytes.set(payload, offset + HEADER_SIZE);
-  view.setUint32(offset + HEADER_SIZE + payload.length, crc32(bytes.subarray(0, offset + HEADER_SIZE + payload.length)));
+  view.setUint32(
+    offset + HEADER_SIZE + payload.length,
+    crc32(bytes.subarray(0, offset + HEADER_SIZE + payload.length)),
+  );
 
   return bytes;
 }

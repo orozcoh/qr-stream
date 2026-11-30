@@ -3,13 +3,7 @@ import { DEFAULT_MAX_GIF_BYTES } from '../browser/gif-support.js';
 import type { GifArt } from '../browser/gif.js';
 import { estimateTransferSeconds, quantizeFps, renderQrStream, type RenderController } from '../browser/render.js';
 import { QrStreamError, RenderError } from '../core/errors.js';
-import {
-  MAX_FRAME_TEXT_BYTES,
-  MAX_INPUT_BYTES,
-  PRESETS,
-  type PresetName,
-  type TransferLimits,
-} from '../core/types.js';
+import { MAX_FRAME_TEXT_BYTES, MAX_INPUT_BYTES, PRESETS, type PresetName, type TransferLimits } from '../core/types.js';
 import type { QrStreamWriter } from '../core/writer.js';
 import type { ArtRasterOptions } from '../qr/art.js';
 import { ErrorText } from './ErrorText.js';

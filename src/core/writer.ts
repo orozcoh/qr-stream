@@ -176,8 +176,7 @@ export async function createQrStreamWriter(data: Uint8Array, options: WriterOpti
   const textBytes = normalizeFrameText(options.frameText);
   const hasText = textBytes.length > 0;
   const wireVersion = hasText ? 2 : 1;
-  const blockSize =
-    qrCapacity(PRESETS[options.preset].version) - FRAME_OVERHEAD - (hasText ? textBytes.length + 1 : 0);
+  const blockSize = qrCapacity(PRESETS[options.preset].version) - FRAME_OVERHEAD - (hasText ? textBytes.length + 1 : 0);
   const k = Math.max(1, Math.ceil(payload.length / blockSize));
 
   const blocks: Uint8Array[] = [];

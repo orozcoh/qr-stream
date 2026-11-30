@@ -45,10 +45,7 @@ export function useQrStreamWriter(options: UseQrStreamWriterOptions): UseQrStrea
   // effect that builds the next writer runs after the render. Without it, the
   // passphrase-changed render still sees the previous cleartext writer.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the values are identity inputs, not memo inputs
-  const settingsKey = useMemo(
-    () => ({}),
-    [data, filename, preset, passphrase, frameText, maxWireBytes, maxInputBytes],
-  );
+  const settingsKey = useMemo(() => ({}), [data, filename, preset, passphrase, frameText, maxWireBytes, maxInputBytes]);
   const [state, setState] = useState<WriterState | null>(null);
   const [error, setError] = useState<QrStreamError | null>(null);
 
