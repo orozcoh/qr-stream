@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { encodePacket, type Packet } from '../src/core/packet';
+import { decodePacket, encodePacket, type Packet } from '../src/core/packet';
 import { MAX_SOURCE_BLOCKS, createQrStreamReader } from '../src/core/reader';
 import { createQrStreamWriter } from '../src/core/writer';
 
@@ -22,8 +22,25 @@ describe('reader hardening', () => {
 
   test('rejects an unknown wire version', () => {
     const reader = createQrStreamReader();
+    expect(reader.add(encodePacket({ ...valid, version: 3 }))).toBe('invalid');
+    expect(reader.sessionId()).toBeNull();
+  });
+
+  test('rejects a wire 2 version without frame text', () => {
+    const reader = createQrStreamReader();
     expect(reader.add(encodePacket({ ...valid, version: 2 }))).toBe('invalid');
     expect(reader.sessionId()).toBeNull();
+  });
+
+  test('rejects a wire 2 frame whose text runs past 100 bytes', () => {
+    // No NUL in the first 101 bytes, so the terminator is beyond the bound.
+    const bytes = new Uint8Array(200).fill(0x41);
+    bytes[150] = 0;
+    expect(decodePacket(bytes)).toBeNull();
+  });
+
+  test('rejects a wire 2 frame with a NUL at offset 0', () => {
+    expect(decodePacket(encodePacket({ ...valid, version: 2, frameText: new Uint8Array([0]) }))).toBeNull();
   });
 
   test('rejects reserved flag bits', () => {
@@ -55,6 +72,11 @@ describe('reader hardening', () => {
       'invalid',
     );
     expect(reader.sessionId()).toBeNull();
+  });
+
+  test('bounds K by the smallest legal block with a full frame text', () => {
+    // 737-byte minimum block (fast, 100 text bytes) for 1 MiB + metadata + tag.
+    expect(MAX_SOURCE_BLOCKS).toBe(1424);
   });
 
   test('rejects K above the largest legal 1 MiB stream', () => {

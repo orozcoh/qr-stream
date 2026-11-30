@@ -107,6 +107,19 @@ describe('0.2 interop', () => {
     expect(result?.data).toEqual(compressiblePayload);
   });
 
+  test('a wire 2 stream is not readable by the frozen 0.2 reader', async () => {
+    const writer = await createQrStreamWriter(makePayload(4096), {
+      filename: 'text.bin',
+      preset: 'fast',
+      sessionId: SESSION_ID,
+      frameText: 'hello',
+      limits: { maxInputBytes: 1024 * 1024 },
+    });
+
+    const reader = createLegacyReader();
+    for (const packet of await sourcePackets(writer)) expect(reader.add(packet)).toBe('invalid');
+  });
+
   test('the 1.0 reader reconstructs the committed 0.2 golden streams', async () => {
     const payload = new Uint8Array(Buffer.from(golden.payloadBase64, 'base64'));
 
