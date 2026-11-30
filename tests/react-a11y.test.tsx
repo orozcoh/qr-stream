@@ -547,10 +547,11 @@ test('keyboard: the sender exposes its controls in DOM order with labels', async
   h.writer.writer = { k: 40 };
   await render(createElement(QrStreamSender, { accept: '.json' }));
 
-  expect(await tabOrder(4)).toEqual([
+  expect(await tabOrder(5)).toEqual([
     'button:Start stream',
     'button:Choose file',
     'select:Density',
+    'input:Public message — optional',
     'input:Passphrase — optional',
   ]);
 });
@@ -619,7 +620,7 @@ test('every form control is associated with a non-empty label', async () => {
   h.writer.writer = { k: 40 };
   const idle = await render(createElement(QrStreamSender, { accept: '.json' }));
   const idleControls = [...idle.querySelectorAll('input:not([type="file"]), select')];
-  expect(idleControls.length).toBe(2);
+  expect(idleControls.length).toBe(3);
 
   for (const control of idleControls) {
     const labels = (control as HTMLInputElement).labels;

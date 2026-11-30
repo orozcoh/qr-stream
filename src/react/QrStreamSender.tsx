@@ -3,7 +3,13 @@ import { DEFAULT_MAX_GIF_BYTES } from '../browser/gif-support.js';
 import type { GifArt } from '../browser/gif.js';
 import { estimateTransferSeconds, quantizeFps, renderQrStream, type RenderController } from '../browser/render.js';
 import { QrStreamError, RenderError } from '../core/errors.js';
-import { MAX_INPUT_BYTES, PRESETS, type PresetName, type TransferLimits } from '../core/types.js';
+import {
+  MAX_FRAME_TEXT_BYTES,
+  MAX_INPUT_BYTES,
+  PRESETS,
+  type PresetName,
+  type TransferLimits,
+} from '../core/types.js';
 import type { QrStreamWriter } from '../core/writer.js';
 import type { ArtRasterOptions } from '../qr/art.js';
 import { ErrorText } from './ErrorText.js';
@@ -87,6 +93,12 @@ export interface QrStreamSenderProps {
    * and `maxBytes`; the writer's wire-size check remains final.
    */
   limits?: TransferLimits;
+  /**
+   * Optional public text carried at the start of every frame, so a generic QR
+   * scanner shows prose before the binary. Initial value only; the packaged
+   * sender renders its own input. Empty keeps the wire 1 layout.
+   */
+  frameText?: string;
   /** Called when the stream starts or stops, for embedding apps. */
   onRunningChange?(running: boolean): void;
   className?: string;
@@ -142,6 +154,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
     accept,
     maxBytes,
     limits,
+    frameText: frameTextProp,
     onRunningChange,
     className,
     strings,
@@ -157,6 +170,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
   onRunningChangeRef.current = onRunningChange;
   const passphraseId = useId();
   const gifHintId = useId();
+  const frameTextId = useId();
 
   const artConfig = art === undefined || art === false ? null : art === true ? {} : art;
   const artEnabled = artConfig !== null;
@@ -167,6 +181,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
   const [filename, setFilename] = useState('payload');
   const [preset, setPreset] = useState<PresetName>('balanced');
   const [passphrase, setPassphrase] = useState('');
+  const [frameText, setFrameText] = useState(frameTextProp ?? '');
   const [fps, setFps] = useState(PRESETS.balanced.fps);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -235,6 +250,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
   const startingRef = useRef(false);
   const decodeAbortRef = useRef<AbortController | null>(null);
   const propGifRef = useRef(initialGif);
+  const propFrameTextRef = useRef(frameTextProp);
 
   // Keep the source in sync when the host changes the `gif` prop, without
   // treating an inline object/array identity as a change.
@@ -246,6 +262,12 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
     setGifEpoch((value) => value + 1);
     artCacheRef.current = null;
   }, [initialGif]);
+
+  useEffect(() => {
+    if (propFrameTextRef.current === frameTextProp) return;
+    propFrameTextRef.current = frameTextProp;
+    setFrameText(frameTextProp ?? '');
+  }, [frameTextProp]);
 
   const text = resolveQrStreamStrings(strings);
 
@@ -259,6 +281,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
     filename,
     preset,
     ...(passphrase ? { passphrase } : {}),
+    ...(frameText ? { frameText } : {}),
     ...(limits ? { limits } : {}),
   });
 
@@ -657,6 +680,22 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
               ))}
             </select>
           </label>
+
+          <div className="qrs__field">
+            <label className="qrs__label" htmlFor={frameTextId}>
+              {text.frameText} <span className="qrs__hint">{text.optional}</span>
+            </label>
+            <input
+              id={frameTextId}
+              className="qrs__input"
+              type="text"
+              value={frameText}
+              maxLength={MAX_FRAME_TEXT_BYTES}
+              autoComplete="off"
+              onChange={(event) => setFrameText(event.target.value)}
+            />
+            <span className="qrs__hint">{text.frameTextHint}</span>
+          </div>
 
           <div className="qrs__field">
             <label className="qrs__label" htmlFor={passphraseId}>

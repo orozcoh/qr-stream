@@ -136,6 +136,7 @@ export interface QrStreamWriter {
     encrypted: boolean;
     // (undocumented)
     flags: number;
+    frameText: string;
     k: number;
     // (undocumented)
     meta: StreamMeta;
@@ -148,6 +149,7 @@ export interface QrStreamWriter {
     sessionId: number;
     version: number;
     wireBytes: number;
+    wireVersion: 1 | 2;
 }
 
 // @public

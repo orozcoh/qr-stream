@@ -56,6 +56,8 @@ export const SSR_SENDER_KEYS = [
   'selectFile',
   'density',
   'densityOption',
+  'frameText',
+  'frameTextHint',
   'passphrase',
   'optional',
   'passphraseHint',

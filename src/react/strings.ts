@@ -22,6 +22,10 @@ export interface QrStreamStrings {
   stopToChange: string;
   file: string;
   density: string;
+  /** Optional public text carried in every frame. */
+  frameText: string;
+  /** Why the frame text exists and what it costs. */
+  frameTextHint: string;
   passphrase: string;
   optional: string;
   /** Sender placeholder: the passphrase is spoken, not transferred. */
@@ -94,6 +98,8 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   stopToChange: 'Stop the stream to change the file, density, or passphrase.',
   file: 'File',
   density: 'Density',
+  frameText: 'Public message',
+  frameTextHint: 'visible to anyone who scans · up to 100 bytes',
   passphrase: 'Passphrase',
   optional: '— optional',
   passphraseHint: 'say it aloud, type it on both devices',

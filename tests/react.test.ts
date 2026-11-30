@@ -65,6 +65,12 @@ describe('QrStreamSender', () => {
     expect(html).toContain('— .json');
   });
 
+  test('the public message input has a visible label and hint', () => {
+    const html = renderToStaticMarkup(createElement(QrStreamSender, {}));
+    expect(html).toContain('Public message');
+    expect(html).toContain('visible to anyone who scans');
+  });
+
   test('hides the speed control before a stream is running', () => {
     const html = renderToStaticMarkup(createElement(QrStreamSender, {}));
     expect(html).not.toContain('qrs__range');
