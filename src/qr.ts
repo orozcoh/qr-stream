@@ -13,3 +13,5 @@ export {
 } from './qr/art.js';
 export { createQrStreamFrames, type QrStreamFrame, type QrStreamFramesOptions } from './qr/frames.js';
 export type { QrStreamWriter } from './core/writer.js';
+export type { StreamMeta } from './core/meta.js';
+export type { PresetName } from './core/types.js';

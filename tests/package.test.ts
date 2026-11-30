@@ -28,6 +28,12 @@ describe('package metadata', () => {
     expect(pkg.peerDependenciesMeta?.['zxing-wasm']?.optional).toBe(true);
   });
 
+  test('the GIF encoder is an optional peer', () => {
+    expect(pkg.dependencies?.['gifenc']).toBeUndefined();
+    expect(pkg.peerDependencies?.['gifenc']).toBeTruthy();
+    expect(pkg.peerDependenciesMeta?.['gifenc']?.optional).toBe(true);
+  });
+
   test('nothing under src/browser imports a decoder except the decoder folder', () => {
     const browserDir = join(root, 'src', 'browser');
     const offenders: string[] = [];
@@ -80,6 +86,7 @@ describe('API report', () => {
     './browser': 'qr-stream-browser.api.md',
     './qr': 'qr-stream-qr.api.md',
     './gif': 'qr-stream-gif.api.md',
+    './gif-export': 'qr-stream-gif-export.api.md',
     './react': 'qr-stream-react.api.md',
     './browser/zxing': 'qr-stream-zxing.api.md',
   };

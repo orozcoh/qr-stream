@@ -5,9 +5,9 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { createZXingDecoder } from '../src/browser/decoders/zxing.js';
 import { decodePacket } from '../src/core/packet.js';
 import { createQrStreamWriter } from '../src/core/writer.js';
-import type { ArtSource } from '../src/qr/art.js';
-import type { GifFrame } from '../src/gif-export.js';
 import { encodeGif, encodeQrStreamGif } from '../src/gif-export.js';
+import type { GifFrame } from '../src/gif-export.js';
+import type { ArtSource } from '../src/qr/art.js';
 
 function solidFrame(color: readonly [number, number, number], width = 2, height = 2, delayMs = 100): GifFrame {
   const data = new Uint8ClampedArray(width * height * 4);

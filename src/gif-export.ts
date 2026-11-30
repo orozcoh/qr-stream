@@ -4,6 +4,11 @@ import type { ArtSource } from './qr/art.js';
 import { createQrStreamFrames, quantizeFrameDelay, type QrStreamFramesOptions } from './qr/frames.js';
 
 export type { QrStreamFrame, QrStreamFramesOptions } from './qr/frames.js';
+export type { QrStreamWriter } from './core/writer.js';
+export type { StreamMeta } from './core/meta.js';
+export type { PresetName } from './core/types.js';
+export type { ArtFrame, ArtRasterOptions, ArtSource } from './qr/art.js';
+export type { RasterImage } from './qr/raster.js';
 
 const DEFAULT_MAX_COLORS = 256;
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;

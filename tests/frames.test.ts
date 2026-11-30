@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import type { ArtSource } from '../src/qr/art.js';
 import { createQrStreamWriter } from '../src/core/writer.js';
+import type { ArtSource } from '../src/qr/art.js';
 import { createQrStreamFrames } from '../src/qr/frames.js';
 import { packetToMatrix } from '../src/qr/matrix.js';
 import { matrixToRGBA } from '../src/qr/raster.js';
@@ -96,7 +96,10 @@ describe('createQrStreamFrames', () => {
   test('defaults to 1.75 × K frames', async () => {
     const stream = await writer();
     let count = 0;
-    for await (const _frame of createQrStreamFrames({ writer: stream })) count += 1;
+    for await (const frame of createQrStreamFrames({ writer: stream })) {
+      void frame;
+      count += 1;
+    }
     expect(count).toBe(Math.ceil(1.75 * stream.k));
   });
 

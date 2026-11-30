@@ -42,6 +42,10 @@
       "types": "./dist/gif.d.ts",
       "import": "./dist/gif.js"
     },
+    "./gif-export": {
+      "types": "./dist/gif-export.d.ts",
+      "import": "./dist/gif-export.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -79,8 +83,8 @@
     "deps:check": "dependency-cruiser .",
     "test:coverage": "vitest run --coverage",
     "check:package": "publint && attw --pack . --profile esm-only && knip",
-    "api:build": "api-extractor run --local --config api-extractor.json && api-extractor run --local --config api-extractor.browser.json && api-extractor run --local --config api-extractor.qr.json && api-extractor run --local --config api-extractor.gif.json && api-extractor run --local --config api-extractor.react.json && api-extractor run --local --config api-extractor.zxing.json",
-    "api:check": "api-extractor run --config api-extractor.json && api-extractor run --config api-extractor.browser.json && api-extractor run --config api-extractor.qr.json && api-extractor run --config api-extractor.gif.json && api-extractor run --config api-extractor.react.json && api-extractor run --config api-extractor.zxing.json",
+    "api:build": "api-extractor run --local --config api-extractor.json && api-extractor run --local --config api-extractor.browser.json && api-extractor run --local --config api-extractor.qr.json && api-extractor run --local --config api-extractor.gif.json && api-extractor run --local --config api-extractor.gif-export.json && api-extractor run --local --config api-extractor.react.json && api-extractor run --local --config api-extractor.zxing.json",
+    "api:check": "api-extractor run --config api-extractor.json && api-extractor run --config api-extractor.browser.json && api-extractor run --config api-extractor.qr.json && api-extractor run --config api-extractor.gif.json && api-extractor run --config api-extractor.gif-export.json && api-extractor run --config api-extractor.react.json && api-extractor run --config api-extractor.zxing.json",
     "check:size": "size-limit",
     "bench": "node --expose-gc --import tsx bench/run.ts",
     "bench:baseline": "node --expose-gc --import tsx bench/run.ts --baseline",
@@ -91,10 +95,14 @@
     "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {
+    "gifenc": "^1.0.3",
     "react": ">=18",
     "zxing-wasm": "^3.1.0"
   },
   "peerDependenciesMeta": {
+    "gifenc": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

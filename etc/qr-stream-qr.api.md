@@ -29,6 +29,9 @@ export interface ArtSource {
     readonly size: number;
 }
 
+// @public
+export function createQrStreamFrames(options: QrStreamFramesOptions): AsyncGenerator<QrStreamFrame>;
+
 // @public (undocumented)
 export const DEFAULT_MAX_DARK_LUMA = 0.2;
 
@@ -53,6 +56,9 @@ export const MIN_LIGHT_LUMA: number;
 // @public
 export function packetToMatrix(packet: Uint8Array, version: number): QrMatrix;
 
+// @public
+export type PresetName = 'fast' | 'balanced' | 'dense' | 'extreme';
+
 // @public (undocumented)
 export function qrCapacity(version: number): number;
 
@@ -69,6 +75,60 @@ export interface QrMatrix {
 export type QrRgba = readonly [red: number, green: number, blue: number, alpha: number];
 
 // @public (undocumented)
+export interface QrStreamFrame {
+    // (undocumented)
+    delayMs: number;
+    // (undocumented)
+    elapsedMs: number;
+    // (undocumented)
+    image: RasterImage;
+    // (undocumented)
+    symbolIdx: number;
+}
+
+// @public (undocumented)
+export interface QrStreamFramesOptions {
+    // (undocumented)
+    art?: ArtSource;
+    // (undocumented)
+    artOptions?: ArtRasterOptions;
+    // (undocumented)
+    fps?: number;
+    // (undocumented)
+    frames?: number;
+    // (undocumented)
+    quietZone?: number;
+    // (undocumented)
+    scale?: number;
+    // (undocumented)
+    signal?: AbortSignal;
+    // (undocumented)
+    writer: QrStreamWriter;
+}
+
+// @public (undocumented)
+export interface QrStreamWriter {
+    // (undocumented)
+    blockSize: number;
+    // (undocumented)
+    encrypted: boolean;
+    // (undocumented)
+    flags: number;
+    k: number;
+    // (undocumented)
+    meta: StreamMeta;
+    packets(): AsyncGenerator<Uint8Array>;
+    payloadBytes: number;
+    plainBytes: number;
+    // (undocumented)
+    preset: PresetName;
+    // (undocumented)
+    sessionId: number;
+    version: number;
+    wireBytes: number;
+}
+
+// @public (undocumented)
 export interface RasterImage {
     // (undocumented)
     data: Uint8ClampedArray<ArrayBuffer>;
@@ -83,6 +143,17 @@ export interface RasterOptions {
     dark?: QrRgba;
     light?: QrRgba;
     quietZone?: number;
+}
+
+// @public (undocumented)
+export interface StreamMeta {
+    filename: string;
+    iterations: number;
+    nonce?: Uint8Array;
+    plainLen: number;
+    salt?: Uint8Array;
+    sha256: Uint8Array;
+    wireLen: number;
 }
 
 // (No @packageDocumentation comment for this package)
