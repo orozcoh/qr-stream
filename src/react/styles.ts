@@ -95,9 +95,21 @@ const CSS = `
   max-width: var(--qrs-width);
 }
 
+:where(.qrs__fields) {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+}
+
+:where(.qrs__fields--pair) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 :where(.qrs__field) {
   display: grid;
+  align-content: start;
   gap: 6px;
+  min-width: 0;
   width: 100%;
   max-width: var(--qrs-width);
   margin-inline: auto;
@@ -118,6 +130,7 @@ const CSS = `
 
 :where(.qrs__input), :where(.qrs__select) {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 0 12px;
   font: inherit;

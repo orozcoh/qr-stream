@@ -549,7 +549,7 @@ test('keyboard: the sender exposes its controls in DOM order with labels', async
 
   expect(await tabOrder(4)).toEqual([
     'button:Start stream',
-    'input:File — .json',
+    'input:File',
     'select:Density',
     'input:Passphrase — optional',
   ]);

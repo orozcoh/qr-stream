@@ -576,22 +576,37 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
         <p className="qrs__meta">{text.stopToChange}</p>
       ) : (
         <div className="qrs__settings">
-          <label className="qrs__field">
-            <span className="qrs__label">
-              {text.file}{' '}
+          <div className={showArtControls ? 'qrs__fields qrs__fields--pair' : 'qrs__fields'}>
+            <label className="qrs__field">
+              <span className="qrs__label">{text.file}</span>
+              <input
+                className="qrs__input"
+                type="file"
+                {...(accept ? { accept } : {})}
+                onChange={(event) => void pickFile(event.target.files?.[0])}
+              />
               {accept ? (
                 <span className="qrs__hint">
                   {formatQrString(text.accepts, { types: describeAcceptTypes(accept) })}
                 </span>
               ) : null}
-            </span>
-            <input
-              className="qrs__input"
-              type="file"
-              {...(accept ? { accept } : {})}
-              onChange={(event) => void pickFile(event.target.files?.[0])}
-            />
-          </label>
+            </label>
+
+            {showArtControls ? (
+              <label className="qrs__field">
+                <span className="qrs__label">{text.gifLabel}</span>
+                <input
+                  ref={gifInputRef}
+                  className="qrs__input"
+                  type="file"
+                  accept="image/gif"
+                  onChange={(event) => pickGif(event.target.files?.[0])}
+                />
+                <span className="qrs__hint">{text.gifHint}</span>
+                {gifName === '' ? null : <span className="qrs__hint">{gifName}</span>}
+              </label>
+            ) : null}
+          </div>
 
           <label className="qrs__field">
             <span className="qrs__label">{text.density}</span>
@@ -635,27 +650,10 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
             <p className="qrs__meta">
               {formatQrString(text.gifLocked, { name: gifName === '' ? text.unnamed : gifName })}
             </p>
-          ) : (
-            <>
-              <label className="qrs__field">
-                <span className="qrs__label">
-                  {text.gifLabel} <span className="qrs__hint">{text.gifHint}</span>
-                </span>
-                <input
-                  ref={gifInputRef}
-                  className="qrs__input"
-                  type="file"
-                  accept="image/gif"
-                  onChange={(event) => pickGif(event.target.files?.[0])}
-                />
-                {gifName === '' ? null : <span className="qrs__hint">{gifName}</span>}
-              </label>
-              {gifSource === null ? null : (
-                <button type="button" className="qrs__button qrs__button--ghost qrs__art-remove" onClick={removeGif}>
-                  {text.gifRemove}
-                </button>
-              )}
-            </>
+          ) : gifSource === null ? null : (
+            <button type="button" className="qrs__button qrs__button--ghost qrs__art-remove" onClick={removeGif}>
+              {text.gifRemove}
+            </button>
           )}
 
           {artLoading ? <p className="qrs__meta">{text.artDecoding}</p> : null}

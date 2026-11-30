@@ -8,7 +8,7 @@ const FIXTURE = fileURLToPath(new URL('./fixtures/tiny.json', import.meta.url));
 async function openReadySender(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByTestId('send').click();
-  await page.locator('.qrs__settings input[type="file"]').setInputFiles(FIXTURE);
+  await page.locator('.qrs__settings input[type="file"]:not([accept])').setInputFiles(FIXTURE);
   await expect(page.getByRole('button', { name: /start stream/i })).toBeEnabled();
 }
 

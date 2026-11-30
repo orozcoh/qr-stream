@@ -10,7 +10,7 @@ async function openSender(page: Page): Promise<void> {
   await expect(page.locator('dialog.app-modal')).toBeVisible();
 
   await page.addStyleTag({ content: '.qrs__stage { width: 840px !important; }' });
-  await page.locator('.qrs__settings input[type="file"]').setInputFiles(PAYLOAD);
+  await page.locator('.qrs__settings input[type="file"]:not([accept])').setInputFiles(PAYLOAD);
   await page.locator('input[accept="image/gif"]').setInputFiles(GIF);
 }
 

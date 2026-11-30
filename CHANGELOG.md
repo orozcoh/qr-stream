@@ -29,6 +29,7 @@
 
 - The receiver camera picker uses the same 360px control width as the password
   field and primary buttons.
+- The payload and GIF art pickers share the first row at 50/50 width.
 - The demo's GIF export controls are centered under the sender.
 
 ## 1.0.0-rc.3 — 2026-11-29
