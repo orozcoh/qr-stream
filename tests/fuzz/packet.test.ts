@@ -14,7 +14,9 @@ function withMagic(bytes: Uint8Array): Uint8Array {
 
 const packetFields: fc.Arbitrary<Packet> = fc
   .record({
-    version: fc.integer({ min: 0, max: 0xff }),
+    // Version 2 requires frame text; the dedicated wire 2 property below
+    // covers that layout.
+    version: fc.integer({ min: 0, max: 0xff }).filter((version) => version !== 2),
     flags: fc.integer({ min: 0, max: 0xff }),
     sessionId: fc.integer({ min: 0, max: 0xffff_ffff }),
     symbolIdx: fc.integer({ min: 0, max: 0xffff }),

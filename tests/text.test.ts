@@ -14,6 +14,17 @@ describe('normalizeFrameText', () => {
     expect(new TextDecoder().decode(bytes)).toBe('a b c d');
   });
 
+  test('strips the Arabic letter mark and invisible format characters', () => {
+    const bytes = normalizeFrameText('a\u061cb\u200bc\u2060d\ufeffe');
+    expect(new TextDecoder().decode(bytes)).toBe('a b c d e');
+  });
+
+  test('a truncated view does not retain the full input buffer', () => {
+    const bytes = normalizeFrameText('a'.repeat(10_000));
+    expect(bytes.length).toBe(MAX_FRAME_TEXT_BYTES);
+    expect(bytes.buffer.byteLength).toBe(MAX_FRAME_TEXT_BYTES);
+  });
+
   test('collapses whitespace and trims', () => {
     expect(new TextDecoder().decode(normalizeFrameText('  hello\n\n world  '))).toBe('hello world');
   });

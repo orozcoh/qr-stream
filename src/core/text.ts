@@ -7,16 +7,25 @@ export function truncateUtf8(text: string, maxBytes: number): Uint8Array {
 
   let end = maxBytes;
   while (end > 0 && ((full[end] as number) & 0b1100_0000) === 0b1000_0000) end -= 1;
-  return full.subarray(0, end);
+  // Copy, not subarray: the writer holds this view for the stream's lifetime,
+  // and a subarray would retain the whole (possibly oversized) input buffer.
+  return full.slice(0, end);
 }
 
 /**
- * Control characters, bidi overrides, and line/paragraph separators are unsafe
- * in a label that a generic scanner renders. They can hide text or reorder it;
- * replace them with spaces so the visible message stays what it appears to be.
+ * Control characters, bidi controls, invisible format characters, and
+ * line/paragraph separators are unsafe in a label that a generic scanner
+ * renders. They can hide text or reorder it; replace them with spaces so the
+ * visible message stays what it appears to be.
+ *
+ * ZWNJ (U+200C) and ZWJ (U+200D) are intentionally kept: they are meaningful
+ * in Persian/Arabic and in emoji sequences. The accepted set is this class,
+ * not every Unicode format character.
  */
-// eslint-disable-next-line no-control-regex -- the class must strip control and bidi characters
-const UNSAFE_FRAME_TEXT = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+/* eslint-disable no-control-regex -- the class must strip control and bidi characters */
+const UNSAFE_FRAME_TEXT =
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g;
+/* eslint-enable no-control-regex */
 
 /**
  * Normalize the optional readable prefix of a wire 2 frame.

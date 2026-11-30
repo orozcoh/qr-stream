@@ -100,6 +100,10 @@ describe('packet codec', () => {
     expect(() => encodePacket(sample({ version: 2, frameText: new Uint8Array(101) }))).toThrow();
   });
 
+  test('wire 2 without text is rejected by the encoder', () => {
+    expect(() => encodePacket(sample({ version: 2 }))).toThrow();
+  });
+
   test('a wire 2 frame with a NUL at offset 0 is rejected', () => {
     const bytes = encodePacket(sample({ version: 2, frameText: new Uint8Array([0]) }));
     expect(decodePacket(bytes)).toBeNull();

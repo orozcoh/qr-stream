@@ -65,6 +65,10 @@ export function encodePacket(packet: Packet): Uint8Array {
     );
   }
 
+  if (packet.version === 2 && frameText.length === 0) {
+    throw new QrStreamError('INVALID_ARGUMENT', 'wire 2 requires non-empty frame text');
+  }
+
   const offset = frameText.length > 0 ? frameText.length + 1 : 0;
   const bytes = new Uint8Array(offset + HEADER_SIZE + payload.length + 4);
   const view = new DataView(bytes.buffer);
