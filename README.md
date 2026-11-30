@@ -16,6 +16,8 @@ the reliability claims below are proven by tests rather than by hoping.
 - [Browser support](#browser-support)
 - [Library API](#library-api)
 - [React API](#react-api)
+- [GIF module art](#gif-module-art)
+- [Export a GIF](#export-a-gif)
 - [Errors and recovery](#errors-and-recovery)
 - [Offline checklist](#offline-checklist)
 - [Presets](#presets)
@@ -262,8 +264,9 @@ npm install @orozcoh/qr-stream
 ```
 
 The codec entry has no dependencies. The React entry needs React 18 or newer,
-and the decoder needs `zxing-wasm` (see [Decoders](#decoders)). Neither is
-installed for you, so a project that only encodes ships neither.
+the decoder needs `zxing-wasm` (see [Decoders](#decoders)), and GIF export needs
+`gifenc` as an optional peer. None are installed for you, so a project that only
+encodes ships none of them.
 
 ## Entry points
 
@@ -271,13 +274,15 @@ installed for you, so a project that only encodes ships neither.
 | --- | --- | --- |
 | `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | No |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | No canvas |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. | No canvas |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Yes |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | No |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`, the optional decoder. | Yes |
 
 The root entry is DOM-free and runs in Node 20+. Only `/browser/zxing` imports
-`zxing-wasm`, so a sender-only bundle never ships the decoder. See the
+`zxing-wasm`, and only `/gif-export` imports `gifenc`, so a sender-only bundle
+ships neither. See the
 [integration guide](docs/integration.md#1-choose-an-entry-point) for choosing
 between the packaged components, the hooks, and the headless controller.
 
@@ -508,6 +513,82 @@ CORS-enabled; a `Blob`/`File` needs no network, which is what the picker uses.
 The dark clamp guarantees contrast; above ~40% the page marks it risky, and a
 camera receiver may start dropping frames. `matrixToArtRGBA` is exported from
 `/qr` for hosts with their own frame source.
+
+## Export a GIF
+
+`@orozcoh/qr-stream/gif-export` writes the same packets as the live sender into
+a finite GIF. It is DOM-free and runs in Node, a worker, or a browser. Install
+the optional encoder peer:
+
+```bash
+npm install gifenc
+```
+
+A preview loop with the current art settings:
+
+```ts
+import { createQrStreamWriter } from '@orozcoh/qr-stream';
+import { createGifArt } from '@orozcoh/qr-stream/gif';
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const writer = await createQrStreamWriter(bytes, {
+  filename: 'report.json',
+  preset: 'balanced',
+});
+const art = await createGifArt('/stamp.gif', {
+  size: writer.version * 4 + 17,
+});
+
+const preview = await encodeQrStreamGif({
+  writer,
+  art,
+  artOptions: { maxDarkLuma: 0.4, duotone: true },
+  durationSeconds: 8,
+  fps: 10,
+  scale: 4,
+});
+```
+
+`alignArtLoop` defaults to true. The exporter extends the frame count to the next
+whole art period, so the GIF loops without an art discontinuity; `durationSeconds`
+and `frames` are minimums. The result reports `frameCount`, `durationMs`,
+`artLoops`, and `alignedToArt`. Set `alignArtLoop: false` for an exact duration
+and a hard cut.
+
+A transfer loop uses the source symbols plus a repair margin. Use `1.25 × K` for
+a looping GIF or `1.75 × K` when the viewer may play it once:
+
+```ts
+const transfer = await encodeQrStreamGif({
+  writer,
+  frames: Math.ceil(writer.k * 1.25),
+  fps: 10,
+  scale: 4,
+});
+```
+
+Plain frames use a fixed two-colour palette and are the most reliable. Art is
+quantized to 256 colours. `maxBytes` defaults to 64 MiB and `maxFrames` to
+10,000; both reject before returning an oversized result.
+
+The bytes are yours to download:
+
+```ts
+const blob = new Blob([preview.bytes], { type: 'image/gif' });
+const url = URL.createObjectURL(blob);
+const link = Object.assign(document.createElement('a'), {
+  href: url,
+  download: 'report.gif',
+});
+link.click();
+setTimeout(() => URL.revokeObjectURL(url), 1000);
+```
+
+Show the GIF at 100% / actual size. Chat previews and image resamplers can blur
+the modules. A GIF is a recording: if the transfer is unencrypted, anyone with
+the file can recover the payload, so encrypt sensitive transfers first.
+`createQrStreamFrames` from `/qr` yields finite, timed RGBA frames for APNG,
+video, or a custom encoder; `encodeGif` accepts any frame iterable.
 
 ## Errors and recovery
 

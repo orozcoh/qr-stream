@@ -1,6 +1,6 @@
 ---
 name: qr-stream
-description: Build offline one-way file transfer between two devices with animated QR codes using @orozcoh/qr-stream. Use for React senders/receivers, camera scanning, offline PWA setup, the optional zxing-wasm decoder, and GIF module art.
+description: Build offline one-way file transfer between two devices with animated QR codes using @orozcoh/qr-stream. Use for React senders/receivers, camera scanning, offline PWA setup, the optional zxing-wasm decoder, GIF module art, and GIF export.
 license: MIT
 ---
 
@@ -19,6 +19,7 @@ there is no back channel.
 | Custom layout or controls | hooks (`useQrStreamWriter`, `useQrStreamReader`, `useCameraReader`) or low-level entries |
 | Canvas only | `createQrStreamWriter`, `renderQrStream` |
 | Animated GIF module colours | `art` prop or `createGifArt` from `/gif` |
+| Download a `.gif` | `encodeQrStreamGif` from `/gif-export` (optional `gifenc` peer) |
 
 Check the actual package version and `README.md` first; this guide targets the
 1.0 line.
@@ -107,6 +108,34 @@ const art = await createGifArt(gifSource, { size: writer.version * 4 + 17 });
 const controller = renderQrStream({ writer, canvas, art });
 controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
 ```
+
+## GIF export
+
+Install the optional `gifenc` peer, then encode the same packets to GIF bytes:
+
+```ts
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const preview = await encodeQrStreamGif({
+  writer,
+  art,
+  artOptions: { maxDarkLuma: 0.4, duotone: true },
+  durationSeconds: 8,
+  fps: 10,
+  scale: 4,
+});
+const blob = new Blob([preview.bytes], { type: 'image/gif' });
+```
+
+`alignArtLoop` defaults to true and extends the frame count to the next whole art
+period. For a transfer, use `frames: Math.ceil(writer.k * 1.25)` for a looping
+GIF or `1.75 × K` for a one-pass viewer. Plain black/white frames are the most
+reliable; art is quantized to 256 colours. `maxBytes` and `maxFrames` guard the
+output. The GIF is a recording: encrypt sensitive transfers first, and show it
+at 100% / actual size.
+
+For a custom encoder, `createQrStreamFrames` from `/qr` yields finite, timed RGBA
+frames; `encodeGif` accepts any frame iterable.
 
 ## Offline checklist
 

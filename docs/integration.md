@@ -24,6 +24,7 @@ Related: [API reference](https://orozcoh.github.io/qr-stream/),
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
 | `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | No canvas |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the `ImageDecoder`-based GIF module source. | Yes |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | No |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`. | Yes |
 
@@ -119,6 +120,92 @@ and **clears the canvas**. A stopped controller must not leave a scannable frame
 on screen — with `k === 1`, the last frame carries the whole file. `pause()` is
 different: it freezes the current frame for inspection. Call `stop()` on
 unmount, and when the host switches files, density, or passphrase.
+
+## Exporting a GIF
+
+GIF export is a presentation feature: it writes the same packets and QR frames
+as the live sender. The wire format and receiver are unchanged. It lives in
+`@orozcoh/qr-stream/gif-export`, which is DOM-free and runs in Node, a worker, or
+a browser. Install the optional encoder peer first:
+
+```bash
+npm install gifenc
+```
+
+### Preview loop with art
+
+`createGifArt` is the browser art decoder. `encodeQrStreamGif` is the
+convenience encoder; `durationSeconds` is a minimum when art-loop alignment is on.
+
+```ts
+import { createQrStreamWriter } from '@orozcoh/qr-stream';
+import { createGifArt } from '@orozcoh/qr-stream/gif';
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const writer = await createQrStreamWriter(bytes, {
+  filename: 'report.json',
+  preset: 'balanced',
+});
+const art = await createGifArt('/stamp.gif', {
+  size: writer.version * 4 + 17,
+});
+
+const preview = await encodeQrStreamGif({
+  writer,
+  art,
+  artOptions: { maxDarkLuma: 0.4, duotone: true },
+  durationSeconds: 8,
+  fps: 10,
+  scale: 4,
+});
+```
+
+The exporter defaults `alignArtLoop` to `true`. It extends the frame count to the
+next whole art period, so the GIF loops without an art discontinuity. The result
+reports the effective `frameCount`, `durationMs`, `artLoops`, and
+`alignedToArt`. Set `alignArtLoop: false` for an exact duration and a hard cut.
+
+### Transfer loop
+
+For a looping transfer, include the source symbols plus a repair margin. Use
+`1.25 × K` for a looping GIF, or `1.75 × K` when the viewer may play it once:
+
+```ts
+const transfer = await encodeQrStreamGif({
+  writer,
+  frames: Math.ceil(writer.k * 1.25),
+  fps: 10,
+  scale: 4,
+});
+```
+
+Plain frames use a fixed two-colour palette and are the most reliable. Art is
+quantized to 256 colours and should be treated as a preview or a lower-margin
+transfer. `maxBytes` defaults to 64 MiB and `maxFrames` to 10,000; both reject
+before returning an oversized result.
+
+### Download the bytes
+
+`encodeQrStreamGif` returns a `GifResult`; the host owns the download:
+
+```ts
+const blob = new Blob([preview.bytes], { type: 'image/gif' });
+const url = URL.createObjectURL(blob);
+const link = Object.assign(document.createElement('a'), {
+  href: url,
+  download: 'report.gif',
+});
+link.click();
+setTimeout(() => URL.revokeObjectURL(url), 1000);
+```
+
+Show the GIF at 100% / actual size. Chat previews and image resamplers can blur
+the modules. A GIF is a **recording**: if the transfer is unencrypted, anyone
+with the file can recover the payload. Encrypt sensitive transfers first.
+
+For a non-GIF encoder, `createQrStreamFrames` from `/qr` yields finite, timed
+RGBA frames for APNG, video, or a custom pipeline; `encodeGif` accepts any frame
+iterable.
 
 ## 3. Receiver and camera lifecycle
 

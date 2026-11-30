@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### GIF export
+
+- New `@orozcoh/qr-stream/gif-export` entry: `encodeGif` and
+  `encodeQrStreamGif` produce GIF bytes from QR frames; `gifenc` is an optional
+  peer.
+- `createQrStreamFrames` joins `/qr` to yield finite, timed RGBA frames for GIF,
+  APNG, video, or custom encoders.
+- Animated art loops align to whole periods by default (`alignArtLoop`), so the
+  GIF loops without an art discontinuity.
+- Plain frames use a two-colour palette; art quantizes to 256 colours. The wire
+  format and receiver are unchanged.
+
 ## 1.0.0-rc.3 — 2026-11-29
 
 **Release candidate.** Adds the continuously moving receiver scan bar and the
