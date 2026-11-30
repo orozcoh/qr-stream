@@ -528,10 +528,11 @@ the optional encoder peer:
 npm install gifenc
 ```
 
-The demo wires this into its **Send** panel. It offers **Preview loop (8 s)** and
-**Full transfer**, reads the sender's current writer, art, and mapping settings
-through `QrStreamSender`'s `createExportSnapshot()` ref, and downloads the
-result. The exported GIF therefore matches the live preview.
+The demo wires this into its **Send** panel as a single **Download GIF** action.
+It exports the full transfer (`K + 25%` frames at 10 fps), reads the sender's
+current writer, art, and mapping settings through `QrStreamSender`'s
+`createExportSnapshot()` ref, and downloads the result. The exported GIF
+therefore matches the live preview.
 
 A preview loop with the current art settings:
 

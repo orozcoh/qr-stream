@@ -125,29 +125,11 @@ body {
   width: 100%;
 }
 
-.app-export__label,
 .app-export__note,
 .app-export__status {
   margin: 0;
   color: var(--app-muted);
   font-size: 12px;
-}
-
-.app-export__label {
-  color: var(--app-fg);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.app-export__select {
-  min-height: 36px;
-  max-width: 100%;
-  padding: 0 8px;
-  color: var(--app-fg);
-  background: #1e293b;
-  border: 1px solid var(--app-border);
-  border-radius: 8px;
-  font: inherit;
 }
 
 .app-export__check {

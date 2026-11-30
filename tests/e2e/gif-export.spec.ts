@@ -36,7 +36,7 @@ test('the demo centers the GIF export controls in the sender panel', async ({ pa
   );
 });
 
-test('the demo downloads a preview GIF with the current settings', async ({ page }) => {
+test('the demo downloads a full-transfer GIF', async ({ page }) => {
   await openReadySender(page);
 
   const bytes = await downloadGif(page);
@@ -47,13 +47,4 @@ test('the demo downloads a preview GIF with the current settings', async ({ page
   expect(reader.height).toBeGreaterThan(0);
   expect(reader.numFrames()).toBeGreaterThan(0);
   await expect(page.getByTestId('gif-export-status')).toContainText('Downloaded');
-});
-
-test('the demo downloads a full-transfer GIF', async ({ page }) => {
-  await openReadySender(page);
-  await page.getByLabel('GIF mode').selectOption('transfer');
-
-  const bytes = await downloadGif(page);
-  expect(bytes.subarray(0, 6).toString()).toBe('GIF89a');
-  expect(new GifReader(bytes).numFrames()).toBeGreaterThan(0);
 });
