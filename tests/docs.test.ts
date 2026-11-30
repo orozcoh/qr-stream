@@ -14,6 +14,19 @@ describe('integration guide', () => {
     }
   });
 
+  test('covers GIF export', () => {
+    for (const term of [
+      'gif-export',
+      'encodeQrStreamGif',
+      'createQrStreamFrames',
+      'gifenc',
+      'alignArtLoop',
+      'maxBytes',
+    ]) {
+      expect(text).toContain(term);
+    }
+  });
+
   test('covers the headless lifecycle, limits, and error recovery', () => {
     const terms = [
       'writer.version',

@@ -14,12 +14,13 @@ export default defineConfig({
         react: here('./src/react/index.ts'),
         qr: here('./src/qr.ts'),
         gif: here('./src/gif.ts'),
+        'gif-export': here('./src/gif-export.ts'),
         zxing: here('./src/browser/decoders/zxing.ts'),
       },
       formats: ['es'],
     },
     rollupOptions: {
-      external: ['react', 'react-dom', 'react/jsx-runtime', 'qrcode-generator', 'zxing-wasm/reader'],
+      external: ['react', 'react-dom', 'react/jsx-runtime', 'qrcode-generator', 'zxing-wasm/reader', 'gifenc'],
     },
   },
 });

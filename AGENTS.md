@@ -11,10 +11,13 @@ agents. The full portable skill is in [`skills/qr-stream/SKILL.md`](skills/qr-st
 npm install @orozcoh/qr-stream
 # only if this project receives:
 npm install zxing-wasm
+# only if this project exports GIFs:
+npm install gifenc
 ```
 
-React is an optional peer (`>=18`). The core and `/qr` entries have no DOM and
-run in Node 20+; the browser, GIF and React entries are client-side.
+React is an optional peer (`>=18`). The core, `/qr`, and `/gif-export` entries
+have no DOM and run in Node 20+; the browser, GIF and React entries are
+client-side.
 
 ## Choose an entry point
 
@@ -22,8 +25,9 @@ run in Node 20+; the browser, GIF and React entries are client-side.
 | --- | --- |
 | `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits (DOM-free). |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `matrixToRGBA`, `matrixToArtRGBA`. |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. |
 | `@orozcoh/qr-stream/gif` | `createGifArt` (animated GIF module colours). |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif` (GIF bytes, optional `gifenc` peer). |
 | `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, strings. |
 | `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder` (optional peer). |
 
@@ -87,6 +91,21 @@ const writer = await createQrStreamWriter(bytes, { filename: 'a.json', preset: '
 const art = await createGifArt(gifSource, { size: writer.version * 4 + 17 });
 const controller = renderQrStream({ writer, canvas, art });
 controller.setArtOptions({ maxDarkLuma: 0.6 });
+```
+
+To export a GIF instead of painting a canvas, install the optional `gifenc`
+peer and call the headless encoder:
+
+```ts
+import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
+
+const result = await encodeQrStreamGif({
+  writer,
+  frames: Math.ceil(writer.k * 1.25), // 1.75 for one-pass reliability
+  fps: 10,
+  scale: 4,
+});
+const blob = new Blob([result.bytes], { type: 'image/gif' });
 ```
 
 ## Pitfalls

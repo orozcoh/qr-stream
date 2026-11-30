@@ -42,6 +42,10 @@
       "types": "./dist/gif.d.ts",
       "import": "./dist/gif.js"
     },
+    "./gif-export": {
+      "types": "./dist/gif-export.d.ts",
+      "import": "./dist/gif-export.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -78,9 +82,9 @@
     "format:check": "prettier --check .",
     "deps:check": "dependency-cruiser .",
     "test:coverage": "vitest run --coverage",
-    "check:package": "publint && attw --pack . --profile esm-only && knip",
-    "api:build": "api-extractor run --local --config api-extractor.json && api-extractor run --local --config api-extractor.browser.json && api-extractor run --local --config api-extractor.qr.json && api-extractor run --local --config api-extractor.gif.json && api-extractor run --local --config api-extractor.react.json && api-extractor run --local --config api-extractor.zxing.json",
-    "api:check": "api-extractor run --config api-extractor.json && api-extractor run --config api-extractor.browser.json && api-extractor run --config api-extractor.qr.json && api-extractor run --config api-extractor.gif.json && api-extractor run --config api-extractor.react.json && api-extractor run --config api-extractor.zxing.json",
+    "check:package": "publint && attw --pack . --profile esm-only && node scripts/check-gif-export-entry.mjs && knip",
+    "api:build": "api-extractor run --local --config api-extractor.json && api-extractor run --local --config api-extractor.browser.json && api-extractor run --local --config api-extractor.qr.json && api-extractor run --local --config api-extractor.gif.json && api-extractor run --local --config api-extractor.gif-export.json && api-extractor run --local --config api-extractor.react.json && api-extractor run --local --config api-extractor.zxing.json",
+    "api:check": "api-extractor run --config api-extractor.json && api-extractor run --config api-extractor.browser.json && api-extractor run --config api-extractor.qr.json && api-extractor run --config api-extractor.gif.json && api-extractor run --config api-extractor.gif-export.json && api-extractor run --config api-extractor.react.json && api-extractor run --config api-extractor.zxing.json",
     "check:size": "size-limit",
     "bench": "node --expose-gc --import tsx bench/run.ts",
     "bench:baseline": "node --expose-gc --import tsx bench/run.ts --baseline",
@@ -91,10 +95,14 @@
     "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {
+    "gifenc": "^1.0.3",
     "react": ">=18",
     "zxing-wasm": "^3.1.0"
   },
   "peerDependenciesMeta": {
+    "gifenc": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },
@@ -111,6 +119,7 @@
     "@testing-library/user-event": "^14.6.10",
     "@types/emscripten": "^1.41.6",
     "@types/node": "^26.6.6",
+    "@types/omggif": "^1.0.5",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -127,10 +136,12 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "fast-check": "^4.10.2",
+    "gifenc": "^1.0.3",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
     "jsqr": "^1.4.0",
     "knip": "^5.88.1",
+    "omggif": "^1.0.10",
     "pngjs": "^7.0.0",
     "prettier": "^3.10.1",
     "publint": "^0.3.25",
