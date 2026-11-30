@@ -82,7 +82,7 @@
     "format:check": "prettier --check .",
     "deps:check": "dependency-cruiser .",
     "test:coverage": "vitest run --coverage",
-    "check:package": "publint && attw --pack . --profile esm-only && knip",
+    "check:package": "publint && attw --pack . --profile esm-only && node scripts/check-gif-export-entry.mjs && knip",
     "api:build": "api-extractor run --local --config api-extractor.json && api-extractor run --local --config api-extractor.browser.json && api-extractor run --local --config api-extractor.qr.json && api-extractor run --local --config api-extractor.gif.json && api-extractor run --local --config api-extractor.gif-export.json && api-extractor run --local --config api-extractor.react.json && api-extractor run --local --config api-extractor.zxing.json",
     "api:check": "api-extractor run --config api-extractor.json && api-extractor run --config api-extractor.browser.json && api-extractor run --config api-extractor.qr.json && api-extractor run --config api-extractor.gif.json && api-extractor run --config api-extractor.gif-export.json && api-extractor run --config api-extractor.react.json && api-extractor run --config api-extractor.zxing.json",
     "check:size": "size-limit",

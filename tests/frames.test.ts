@@ -29,7 +29,7 @@ function artOf(size: number): ArtSource {
     size,
     frameCount: 2,
     durationMs: 1000,
-    frameIndexAt: (elapsedMs) => (elapsedMs >= 1000 ? 1 : 0),
+    frameIndexAt: (elapsedMs) => Math.floor(elapsedMs / 500) % 2,
     frameAt: (index) => {
       if (index !== 0 && index !== 1) throw new Error(`unexpected art frame ${index}`);
       return { data: index === 0 ? red : blue };
@@ -118,10 +118,10 @@ describe('createQrStreamFrames', () => {
     }
 
     const first = frames[0];
-    const last = frames[11];
-    if (first === undefined || last === undefined) throw new Error('missing frames');
+    const blue = frames[5];
+    if (first === undefined || blue === undefined) throw new Error('missing frames');
     expect(pixel(first.image, 0, 0, 4)[0]).toBeGreaterThan(pixel(first.image, 0, 0, 4)[2]);
-    expect(pixel(last.image, 0, 0, 4)[2]).toBeGreaterThan(pixel(last.image, 0, 0, 4)[0]);
+    expect(pixel(blue.image, 0, 0, 4)[2]).toBeGreaterThan(pixel(blue.image, 0, 0, 4)[0]);
   });
 
   test('rejects an art source with the wrong size', async () => {

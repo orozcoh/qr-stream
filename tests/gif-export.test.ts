@@ -79,11 +79,12 @@ function artOf(size: number, frameCount = 2, durationMs = 1000): ArtSource {
     return data;
   });
 
+  const frameMs = durationMs / frameCount;
   return {
     size,
     frameCount,
     durationMs,
-    frameIndexAt: (elapsedMs) => (durationMs > 0 ? Math.floor(elapsedMs / durationMs) % frameCount : 0),
+    frameIndexAt: (elapsedMs) => (frameMs > 0 ? Math.floor(elapsedMs / frameMs) % frameCount : 0),
     frameAt: (index) => {
       const data = frames[index];
       if (data === undefined) throw new Error(`unexpected art frame ${index}`);
@@ -252,6 +253,24 @@ describe('encodeGif', () => {
     ).rejects.toMatchObject({ name: 'AbortError' });
   });
 
+  test('aborts before consuming an empty iterable', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(encodeGif(frames(), { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
+
+  test('aborts when onProgress aborts the final frame', async () => {
+    const controller = new AbortController();
+    await expect(
+      encodeGif(frames(black), {
+        signal: controller.signal,
+        onProgress: () => controller.abort(),
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   test('reports progress for every frame', async () => {
     const progress: { frame: number; bytes: number }[] = [];
     const result = await encodeGif(frames(black, white), {
@@ -306,6 +325,21 @@ describe('encodeQrStreamGif', () => {
     expect(result.durationMs).toBe(500);
   });
 
+  test('durationSeconds is a minimum at non-10-fps rates', async () => {
+    const stream = await qrWriter();
+    const at15 = await encodeQrStreamGif({ writer: stream, durationSeconds: 1, fps: 15 });
+    expect(at15.frameCount).toBe(15);
+    expect(at15.durationMs).toBe(1050);
+
+    const at30 = await encodeQrStreamGif({ writer: stream, durationSeconds: 1, fps: 30 });
+    expect(at30.frameCount).toBe(34);
+    expect(at30.durationMs).toBe(1020);
+
+    const at12 = await encodeQrStreamGif({ writer: stream, durationSeconds: 0.5, fps: 12 });
+    expect(at12.frameCount).toBe(7);
+    expect(at12.durationMs).toBe(560);
+  }, 30_000);
+
   test('rejects frames and durationSeconds together', async () => {
     const stream = await qrWriter();
     await expect(encodeQrStreamGif({ writer: stream, frames: 5, durationSeconds: 0.5 })).rejects.toMatchObject({
@@ -337,6 +371,32 @@ describe('encodeQrStreamGif', () => {
     });
     expect(result.frameCount).toBe(51);
     expect(result.artLoops).toBe(2);
+    expect(result.alignedToArt).toBe(true);
+  }, 30_000);
+
+  test('aligns a 3-frame art period from the total duration', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      frames: 10,
+      fps: 10,
+      art: artOf(97, 3, 3000),
+    });
+    expect(result.frameCount).toBe(30);
+    expect(result.artLoops).toBe(1);
+    expect(result.alignedToArt).toBe(true);
+  }, 30_000);
+
+  test('extends to one whole art loop when art is longer than the request', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      frames: 15,
+      fps: 10,
+      art: artOf(97, 2, 2000),
+    });
+    expect(result.frameCount).toBe(20);
+    expect(result.artLoops).toBe(1);
     expect(result.alignedToArt).toBe(true);
   }, 30_000);
 
@@ -436,6 +496,21 @@ describe('encodeQrStreamGif', () => {
       scale: 4,
       art: gradientArt(97),
       artOptions: { maxDarkLuma: 0.4, duotone: true, keepFunctionPatternsBlack: true },
+    });
+    await decodePackets(result.bytes, expected);
+  });
+
+  test('decodes animated art GIF frames at clamp 0.6', async () => {
+    const expected = await expectedPackets(3);
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      frames: 3,
+      fps: 10,
+      scale: 4,
+      art: artOf(97, 2, 200),
+      alignArtLoop: false,
+      artOptions: { maxDarkLuma: 0.6, duotone: true, keepFunctionPatternsBlack: true },
     });
     await decodePackets(result.bytes, expected);
   });

@@ -1,4 +1,4 @@
-import { applyPalette, GIFEncoder, quantize } from 'gifenc';
+import * as gifencModule from 'gifenc';
 import { QrStreamError } from './core/errors.js';
 import type { ArtSource } from './qr/art.js';
 import { createQrStreamFrames, quantizeFrameDelay, type QrStreamFramesOptions } from './qr/frames.js';
@@ -9,6 +9,14 @@ export type { StreamMeta } from './core/meta.js';
 export type { PresetName } from './core/types.js';
 export type { ArtFrame, ArtRasterOptions, ArtSource } from './qr/art.js';
 export type { RasterImage } from './qr/raster.js';
+
+// gifenc ships an ESM build for bundlers and a CJS build whose named exports
+// Node exposes under `default`. Keep the same entry usable in both.
+const gifenc =
+  ('GIFEncoder' in gifencModule
+    ? gifencModule
+    : (gifencModule as unknown as { default?: typeof gifencModule }).default) ?? gifencModule;
+const { GIFEncoder, applyPalette, quantize } = gifenc;
 
 const DEFAULT_MAX_COLORS = 256;
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
@@ -116,6 +124,10 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
 function validateFrame(frame: GifFrame, width: number, height: number): void {
   if (!(frame.data instanceof Uint8Array) && !(frame.data instanceof Uint8ClampedArray)) {
     throw invalid('frame.data must be a Uint8Array or Uint8ClampedArray');
@@ -159,8 +171,10 @@ export async function encodeGif(frames: AsyncIterable<GifFrame>, options: GifOpt
   let durationMs = 0;
 
   try {
+    if (isAborted(options.signal)) throw abortError();
+
     for await (const frame of frames) {
-      if (options.signal?.aborted === true) throw abortError();
+      if (isAborted(options.signal)) throw abortError();
       validateFrame(frame, width, height);
       if (frameCount >= maxFrames) {
         throw invalid(`the GIF exceeds the ${maxFrames}-frame limit`);
@@ -195,6 +209,7 @@ export async function encodeGif(frames: AsyncIterable<GifFrame>, options: GifOpt
       options.onProgress?.({ frame: frameCount, bytes });
     }
 
+    if (isAborted(options.signal)) throw abortError();
     if (frameCount === 0) throw invalid('at least one frame is required');
 
     gif.finish();
@@ -257,7 +272,7 @@ export async function encodeQrStreamGif(options: QrStreamGifOptions): Promise<Qr
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
       throw invalid(`durationSeconds must be a positive finite number, got ${durationSeconds}`);
     }
-    requested = Math.round((durationSeconds * 1000) / delayMs);
+    requested = Math.ceil((durationSeconds * 1000) / delayMs);
     if (requested < 1 || requested > DEFAULT_MAX_FRAMES) {
       throw invalid(`durationSeconds resolves to ${requested} frames; expected 1 to ${DEFAULT_MAX_FRAMES}`);
     }

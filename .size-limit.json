@@ -27,7 +27,7 @@
     "name": "@orozcoh/qr-stream/gif-export",
     "path": "dist/gif-export.js",
     "gzip": true,
-    "limit": "12 kB"
+    "limit": "13 kB"
   },
   {
     "name": "@orozcoh/qr-stream/react",
