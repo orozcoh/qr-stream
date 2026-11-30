@@ -216,6 +216,7 @@ export interface QrStreamReceiverProps {
     className?: string;
     decoder(): Promise<FrameDecoder>;
     download?: boolean;
+    enabled?: boolean;
     formatError?(error: QrStreamError): string;
     limits?: ReaderLimits;
     // (undocumented)
@@ -255,6 +256,7 @@ export interface QrStreamSenderHandle {
 // @public (undocumented)
 export interface QrStreamSenderProps {
     accept?: string;
+    active?: boolean;
     art?: boolean | QrStreamSenderArtOptions;
     // (undocumented)
     className?: string;

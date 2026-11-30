@@ -53,6 +53,11 @@ older receiver compatibility promise.
 - The receiver's redundant **Switch camera** button is removed; the camera
   picker handles switching.
 - The art checkboxes are now simply **Duotone** and **Black tracking patterns**.
+- Closing a modal no longer resets the sender or receiver form; the stream and
+  camera stop while the components stay mounted. The receiver no longer
+  auto-focuses the passphrase field.
+- The sender's **Start stream** button shows “Preparing…” only after a click, not
+  while a keystroke rebuilds the writer.
 
 ### Demo polish
 

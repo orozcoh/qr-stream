@@ -95,6 +95,11 @@ export interface QrStreamSenderProps {
    * keeps the wire 1 layout.
    */
   frameText?: string;
+  /**
+   * Stop the stream when this turns false. The selected file and settings are
+   * kept; starting again is a click. Default `true`.
+   */
+  active?: boolean;
   /** Called when the stream starts or stops, for embedding apps. */
   onRunningChange?(running: boolean): void;
   className?: string;
@@ -151,6 +156,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
     maxBytes,
     limits,
     frameText: frameTextProp,
+    active = true,
     onRunningChange,
     className,
     strings,
@@ -181,6 +187,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
   const [frameText, setFrameText] = useState(frameTextProp ?? '');
   const [fps, setFps] = useState(PRESETS.balanced.fps);
   const [running, setRunning] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [localError, setLocalError] = useState<QrStreamError | null>(null);
   const [gifSource, setGifSource] = useState<string | Blob | null>(initialGif ?? null);
@@ -273,7 +280,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
       ? Math.min(maxBytes, MAX_INPUT_BYTES)
       : MAX_INPUT_BYTES;
 
-  const { writer, error, pending } = useQrStreamWriter({
+  const { writer, error } = useQrStreamWriter({
     data,
     filename,
     preset,
@@ -337,6 +344,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
     decodeAbortRef.current?.abort();
     decodeAbortRef.current = null;
     startingRef.current = false;
+    setStarting(false);
     setArtLoading(false);
     controllerRef.current?.stop();
     controllerRef.current = null;
@@ -355,6 +363,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
     const abort = new AbortController();
     decodeAbortRef.current = abort;
     startingRef.current = true;
+    setStarting(true);
     setLocalError(null);
 
     controllerRef.current?.stop();
@@ -402,6 +411,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
     } finally {
       if (decodeAbortRef.current === abort) decodeAbortRef.current = null;
       startingRef.current = false;
+      setStarting(false);
       setArtLoading(false);
     }
   }, [writer, resolveArtSource]);
@@ -443,6 +453,12 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
   useImperativeHandle(ref, () => ({ createExportSnapshot }), [createExportSnapshot]);
 
   useEffect(() => stop, [stop]);
+
+  // A host that keeps the sender mounted in a dialog stops the stream when the
+  // dialog closes, but keeps the chosen file and settings for the next open.
+  useEffect(() => {
+    if (!active) stop();
+  }, [active, stop]);
 
   // A new writer means new blockSize, new K, or a different encryption state.
   // Continuing to paint the old one would keep sending cleartext after a
@@ -589,9 +605,9 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
         type="button"
         className="qrs__button qrs__button--primary"
         onClick={running ? stop : () => void start()}
-        disabled={!running && (writer === null || artLoading)}
+        disabled={!running && (writer === null || artLoading || starting)}
       >
-        {running ? text.stop : pending || artLoading ? text.preparing : text.start}
+        {running ? text.stop : starting || artLoading ? text.preparing : text.start}
       </button>
 
       {running ? (

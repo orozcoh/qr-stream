@@ -47,6 +47,10 @@ const decoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.wasm' 
 binary. Empty or omitted keeps the wire 1 layout; a non-empty value selects
 wire 2 and requires a rc.4+ receiver.
 
+For a dialog that stays mounted, pass `active={open}` to the sender and
+`enabled={open}` to the receiver. Closing stops the stream and camera but keeps
+the form and reader state.
+
 Copy `zxing_reader.wasm` from `node_modules/zxing-wasm/reader/` into `public/`, or
 import it with your bundler's `?url` support. The decoder is not shipped by this
 package, so a sender-only app installs neither `zxing-wasm` nor a decoder.

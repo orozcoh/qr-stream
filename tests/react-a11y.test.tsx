@@ -51,11 +51,17 @@ const h = vi.hoisted(() => {
       setZoom: async (): Promise<void> => undefined,
     },
     writer: { writer: null as unknown, error: null as unknown, pending: false },
+    cameraOptions: null as { enabled?: boolean } | null,
   };
 });
 
 vi.mock('../src/react/useQrStreamReader', () => ({ useQrStreamReader: () => h.reader }));
-vi.mock('../src/react/useCameraReader', () => ({ useCameraReader: () => h.camera }));
+vi.mock('../src/react/useCameraReader', () => ({
+  useCameraReader: (options: { enabled?: boolean }) => {
+    h.cameraOptions = options;
+    return h.camera;
+  },
+}));
 vi.mock('../src/react/useQrStreamWriter', () => ({ useQrStreamWriter: () => h.writer }));
 // jsdom has no 2d context, and the running sender only needs the controller's
 // lifecycle to flip `running`.
@@ -95,6 +101,7 @@ const resetState = (): void => {
     zoomValue: 0,
   });
   Object.assign(h.writer, { writer: null, error: null, pending: false });
+  h.cameraOptions = null;
 };
 
 let container: HTMLDivElement;
@@ -150,6 +157,11 @@ test('always renders the optional password field without a warning', async () =>
   expect(input?.getAttribute('placeholder')).toBe('Passphrase (optional)');
   expect(view.querySelector('[role="alert"]')).toBeNull();
   expect(view.textContent).toContain('Unlock');
+});
+
+test('the receiver passes enabled to the camera hook', async () => {
+  await render(createElement(QrStreamReceiver, { decoder: stubDecoder, enabled: false }));
+  expect(h.cameraOptions?.enabled).toBe(false);
 });
 
 test('an encrypted transfer prompts for the file password before any wrong-key warning', async () => {
@@ -288,19 +300,30 @@ test('the running sender renders sentinel speed, stop, and stop-to-change copy',
   expectNoDefaultCopy(view.innerHTML);
 });
 
-test('the idle sender renders sentinel ready and preparing copy', async () => {
+test('the idle sender keeps the start label while the writer is pending', async () => {
   const strings = sentinelStrings();
 
   h.writer.writer = { k: 40 };
   const ready = await render(createElement(QrStreamSender, { strings }));
-  expectSentinels(ready.innerHTML, ['ready']);
+  expectSentinels(ready.innerHTML, ['ready', 'start']);
   expectNoDefaultCopy(ready.innerHTML);
 
-  h.writer.writer = null;
   h.writer.pending = true;
-  const preparing = await render(createElement(QrStreamSender, { strings }));
-  expectSentinels(preparing.innerHTML, ['preparing']);
-  expectNoDefaultCopy(preparing.innerHTML);
+  const pending = await render(createElement(QrStreamSender, { strings }));
+  expectSentinels(pending.innerHTML, ['ready', 'start']);
+  expect(pending.innerHTML).not.toContain(sentinelValue('preparing'));
+  expectNoDefaultCopy(pending.innerHTML);
+});
+
+test('closing the send modal stops a running stream but keeps the writer', async () => {
+  h.writer.writer = { k: 40 };
+  const view = await render(createElement(QrStreamSender, { active: true }));
+
+  await clickButton(view, 'Start stream');
+  expect(view.textContent).toContain('Stop stream');
+
+  await render(createElement(QrStreamSender, { active: false }));
+  expect(view.textContent).toContain('Start stream');
 });
 
 async function pickFile(view: HTMLElement, file: { name: string; type: string; size: number }): Promise<void> {

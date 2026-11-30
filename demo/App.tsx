@@ -13,18 +13,31 @@ type Panel = 'send' | 'receive';
  * Native `<dialog>`: focus trapping, Escape-to-close and a real backdrop come
  * with the platform, so there is no custom focus management to get wrong.
  */
-function Modal({ onClose, children }: { onClose(): void; children: ReactNode }) {
+function Modal({ open, onClose, children }: { open: boolean; onClose(): void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // The native dialog focuses its first focusable child. Focus the
+      // container instead; no field in either modal is required.
+      dialog.focus();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
 
   return (
     <dialog
       ref={ref}
       className="app-modal"
+      tabIndex={-1}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onClose={onClose}
       onClick={(event) => {
         // A click that lands on the dialog itself is a backdrop click.
@@ -56,19 +69,16 @@ export function App() {
         </button>
       </div>
 
-      {/* Mounted only while open: unmounting the receiver also stops the camera. */}
-      {panel === 'send' ? (
-        <Modal onClose={() => setPanel(null)}>
-          <QrStreamSender ref={senderRef} art={{ clamp: 0.6, duotone: true }} />
-          <GifExport senderRef={senderRef} />
-        </Modal>
-      ) : null}
+      {/* Kept mounted so a backdrop click does not wipe the form. The active /
+          enabled props stop the stream and camera while the modal is closed. */}
+      <Modal open={panel === 'send'} onClose={() => setPanel(null)}>
+        <QrStreamSender ref={senderRef} active={panel === 'send'} art={{ clamp: 0.6, duotone: true }} />
+        <GifExport senderRef={senderRef} />
+      </Modal>
 
-      {panel === 'receive' ? (
-        <Modal onClose={() => setPanel(null)}>
-          <QrStreamReceiver decoder={zxingDecoder} />
-        </Modal>
-      ) : null}
+      <Modal open={panel === 'receive'} onClose={() => setPanel(null)}>
+        <QrStreamReceiver decoder={zxingDecoder} enabled={panel === 'receive'} />
+      </Modal>
     </main>
   );
 }

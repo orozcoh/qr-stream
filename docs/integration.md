@@ -121,6 +121,9 @@ writer.wireVersion; // 2
 <QrStreamSender frameText="QR Stream transfer — open the QR Stream app" />
 ```
 
+For a modal that stays mounted, pass `active={isOpen}`. Closing the modal stops
+the stream and keeps the selected file and settings; starting again is a click.
+
 ### Fixed-size stage
 
 The canvas is sized to an **integer** module scale on every frame. Fractional
@@ -289,9 +292,9 @@ once keeps the call site predictable.
 - Unmounting the component also stops the camera, including an open that is
   still waiting for the decoder to load.
 
-For a modal using the hook, pass `enabled: isOpen`. The packaged
-`QrStreamReceiver` has no `enabled` prop: mount it only while the dialog is
-open, and unmounting stops the camera.
+For a modal that stays mounted, pass `enabled={isOpen}` to
+`QrStreamReceiver`. Closing the modal stops the camera and keeps the typed
+passphrase and reader state; reopening starts the camera again.
 
 ### Typed errors and recovery
 

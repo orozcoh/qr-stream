@@ -31,6 +31,12 @@ export interface QrStreamReceiverProps {
   decoder(): Promise<FrameDecoder>;
   /** `auto` shows the picker only when the device reports more than one camera. */
   cameraControls?: 'auto' | 'hidden' | 'always';
+  /**
+   * Open the camera while true. Turning it false releases the camera but keeps
+   * the typed passphrase and reader state; turning it true opens it again.
+   * Default `true`.
+   */
+  enabled?: boolean;
   /** Offer a save link. On by default: a received file you cannot save is a dead end. */
   download?: boolean;
   /** Passed through to the reader. */
@@ -48,6 +54,7 @@ export function QrStreamReceiver({
   passphrase,
   decoder,
   cameraControls = 'auto',
+  enabled = true,
   download = true,
   limits,
   onComplete,
@@ -76,6 +83,7 @@ export function QrStreamReceiver({
     zoomValue,
     setZoom,
   } = useCameraReader({
+    enabled,
     onSymbol: add,
     createDecoder: decoder,
   });
