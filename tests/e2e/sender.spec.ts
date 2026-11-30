@@ -53,7 +53,7 @@ test('the sender paints a real QR frame the built reader reassembles', async ({ 
   await page.addStyleTag({ content: '.qrs__stage { width: 840px !important; }' });
 
   // The art panel adds a second file input; the settings one is the payload.
-  await page.locator('.qrs__settings input[type="file"]').setInputFiles(FIXTURE);
+  await page.locator('.qrs__settings input[type="file"]:not([accept])').setInputFiles(FIXTURE);
   await page.locator('.qrs__select').selectOption('fast');
 
   const start = page.getByRole('button', { name: /start stream/i });

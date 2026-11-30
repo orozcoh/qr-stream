@@ -55,10 +55,13 @@ export function QrStreamReceiver({
   strings,
   formatError,
 }: QrStreamReceiverProps) {
-  const { progress, solveRate, result, wrongKey, stale, error, add, retryKey, reset } = useQrStreamReader({
-    ...(passphrase ? { passphrase } : {}),
-    ...(limits ? { limits } : {}),
-  });
+  const [typedKey, setTypedKey] = useState('');
+  const readerPassphrase = typedKey.trim() === '' ? passphrase : typedKey;
+  const { progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset } =
+    useQrStreamReader({
+      ...(readerPassphrase ? { passphrase: readerPassphrase } : {}),
+      ...(limits ? { limits } : {}),
+    });
   const {
     videoRef,
     devices,
@@ -78,7 +81,6 @@ export function QrStreamReceiver({
     createDecoder: decoder,
   });
 
-  const [typedKey, setTypedKey] = useState('');
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const completedRef = useRef<Uint8Array | null>(null);
   const unlockId = useId();
@@ -218,30 +220,31 @@ export function QrStreamReceiver({
         </div>
       ) : null}
 
-      {wrongKey ? (
-        <div className="qrs__settings">
+      <div className="qrs__settings">
+        {needsPassphrase || wrongKey ? (
           <p className="qrs__error" role="alert">
-            {text.wrongKey}
+            <span>{text.enterPassword}</span>
+            {wrongKey ? <span> {text.wrongKey}</span> : null}
           </p>
-          <div className="qrs__field">
-            <label className="qrs__label" htmlFor={unlockId}>
-              {text.passphraseLabel}
-            </label>
-            <input
-              id={unlockId}
-              className="qrs__input"
-              type="password"
-              value={typedKey}
-              autoComplete="off"
-              onChange={(event) => setTypedKey(event.target.value)}
-              placeholder={text.passphraseInput}
-            />
-          </div>
-          <button type="button" className="qrs__button qrs__button--primary" onClick={() => void retryKey(typedKey)}>
-            {text.unlock}
-          </button>
+        ) : null}
+        <div className="qrs__field">
+          <label className="qrs__label" htmlFor={unlockId}>
+            {text.passphraseLabel}
+          </label>
+          <input
+            id={unlockId}
+            className="qrs__input"
+            type="password"
+            value={typedKey}
+            autoComplete="off"
+            onChange={(event) => setTypedKey(event.target.value)}
+            placeholder={text.passphraseInput}
+          />
         </div>
-      ) : null}
+        <button type="button" className="qrs__button qrs__button--primary" onClick={() => void retryKey(typedKey)}>
+          {text.unlock}
+        </button>
+      </div>
 
       {result ? (
         <div className="qrs__settings">

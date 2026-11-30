@@ -303,6 +303,7 @@ export interface QrStreamStrings {
     diagnostics: string;
     // (undocumented)
     diagnosticsHint: string;
+    enterPassword: string;
     // (undocumented)
     file: string;
     // (undocumented)
@@ -342,6 +343,7 @@ export interface QrStreamStrings {
     saveFile: string;
     // (undocumented)
     scanning: string;
+    selectFile: string;
     speed: string;
     // (undocumented)
     stale: string;
@@ -499,6 +501,7 @@ export interface UseQrStreamReaderResult {
     add(bytes: Uint8Array): void;
     // (undocumented)
     error: QrStreamError | null;
+    needsPassphrase: boolean;
     // (undocumented)
     progress: {
         solved: number;

@@ -109,8 +109,8 @@ const blob = new Blob([result.bytes], { type: 'image/gif' });
 ```
 
 The demo uses the sender's imperative `createExportSnapshot()` handle to export
-the current writer, art, fps, and mapping settings; see `demo/GifExport.tsx`.
-It offers an 8-second preview loop and a full-transfer mode.
+the current writer, art, and mapping settings; see `demo/GifExport.tsx`. Its
+single action exports a full-transfer GIF (`K + 25%` frames at 10 fps).
 
 ## Pitfalls
 

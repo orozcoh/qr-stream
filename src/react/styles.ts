@@ -95,10 +95,24 @@ const CSS = `
   max-width: var(--qrs-width);
 }
 
+:where(.qrs__fields) {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+}
+
+:where(.qrs__fields--pair) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 :where(.qrs__field) {
   display: grid;
+  align-content: start;
   gap: 6px;
+  min-width: 0;
   width: 100%;
+  max-width: var(--qrs-width);
+  margin-inline: auto;
   text-align: left;
 }
 
@@ -116,6 +130,7 @@ const CSS = `
 
 :where(.qrs__input), :where(.qrs__select) {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 0 12px;
   font: inherit;
@@ -142,6 +157,31 @@ const CSS = `
   border: 0;
   border-radius: 8px;
   cursor: pointer;
+}
+
+:where(.qrs__file-button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+:where(.qrs__file-button:hover) { border-color: var(--qrs-muted); }
+
+:where(.qrs__file-state) {
+  font-size: 16px;
+  line-height: 1;
+}
+
+:where(.qrs__filename) {
+  overflow: hidden;
+  color: var(--qrs-muted);
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :where(.qrs__range) {

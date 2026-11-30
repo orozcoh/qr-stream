@@ -13,8 +13,29 @@
   GIF loops without an art discontinuity.
 - Plain frames use a two-colour palette; art quantizes to 256 colours. The wire
   format and receiver are unchanged.
-- The demo's Send panel can download an 8-second preview loop or a full-transfer
-  GIF using the sender's current art and settings.
+- The demo's Send panel downloads a full-transfer GIF using the sender's current
+  art and settings.
+
+### Receiver password prompt
+
+- The receiver keeps the optional password field visible at all times.
+- An encrypted transfer shows “Enter file password” in the warning area instead
+  of reporting a wrong key before the user has entered one.
+- The field and the typed value remain visible through a wrong-key retry.
+- `useQrStreamReader` exposes `needsPassphrase` so headless hosts can match the
+  packaged receiver's behavior.
+
+### Demo polish
+
+- The receiver camera picker uses the same 360px control width as the password
+  field and primary buttons.
+- The payload and GIF art pickers share the first row at 50/50 width.
+- Both file pickers use a custom choose button with a red X before selection,
+  a green tick after selection, and a small filename underneath.
+- The visible “stays on this device” copy is removed from the GIF picker.
+- The demo starts at 60% dark clamp with duotone enabled.
+- The idle sender stage is hidden until **Start stream**.
+- The demo's GIF export controls are centered under the sender.
 
 ## 1.0.0-rc.3 — 2026-11-29
 

@@ -19,6 +19,8 @@ export interface UseQrStreamReaderResult {
   /** Symbols accepted in the last second — the number the human reads off. */
   solveRate: number;
   result: { data: Uint8Array; meta: StreamMeta } | null;
+  /** The transfer is complete and encrypted, but no passphrase has been supplied. */
+  needsPassphrase: boolean;
   wrongKey: boolean;
   /** Frames from a different transfer keep arriving while this one is stuck. */
   stale: boolean;
@@ -58,12 +60,13 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
   const [progress, setProgress] = useState({ solved: 0, k: 0, received: 0 });
   const [solveRate, setSolveRate] = useState(0);
   const [result, setResult] = useState<{ data: Uint8Array; meta: StreamMeta } | null>(null);
+  const [needsPassphrase, setNeedsPassphrase] = useState(false);
   const [wrongKey, setWrongKey] = useState(false);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState<QrStreamError | null>(null);
 
   const finish = useCallback(
-    async (passphrase: string | undefined) => {
+    async (passphrase: string | undefined, attempted: boolean) => {
       // One derivation at a time: a burst of frames arriving together must not
       // start several 600k-iteration PBKDF2 jobs.
       if (finishingRef.current || failedHardRef.current) return;
@@ -76,17 +79,27 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
         if (epochRef.current !== myEpoch) return;
         if (assembled === null) return;
         setResult(assembled);
+        setNeedsPassphrase(false);
         setWrongKey(false);
         setError(null);
       } catch (cause) {
         if (epochRef.current !== myEpoch) return;
         if (cause instanceof WrongKeyError) {
-          setWrongKey(true);
-          setError(cause);
+          setNeedsPassphrase(true);
+          if (attempted) {
+            setWrongKey(true);
+            setError(cause);
+          } else {
+            // An empty initial attempt is not a failed password: prompt instead
+            // of claiming the user entered the wrong key.
+            setWrongKey(false);
+            setError(null);
+          }
         } else {
           // A checksum or decompression failure will fail identically forever;
           // retrying it at camera frame rate would spin.
           failedHardRef.current = true;
+          setNeedsPassphrase(false);
           setError(
             isQrStreamError(cause)
               ? cause
@@ -130,7 +143,8 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
         // the core reader as duplicates, but they must not re-run PBKDF2 or
         // re-fire the host callback.
         finishedRef.current = true;
-        void finish(options.passphrase);
+        const attempted = options.passphrase !== undefined && options.passphrase.trim() !== '';
+        void finish(attempted ? options.passphrase : undefined, attempted);
       }
     },
     [finish, options.passphrase, reader],
@@ -139,7 +153,8 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
   const retryKey = useCallback(
     async (passphrase: string) => {
       failedHardRef.current = false;
-      await finish(passphrase);
+      if (passphrase.trim() === '') return;
+      await finish(passphrase, true);
     },
     [finish],
   );
@@ -155,13 +170,14 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
     setProgress({ solved: 0, k: 0, received: 0 });
     setSolveRate(0);
     setResult(null);
+    setNeedsPassphrase(false);
     setWrongKey(false);
     setStale(false);
     setError(null);
   }, [reader]);
 
   return useMemo(
-    () => ({ progress, solveRate, result, wrongKey, stale, error, add, retryKey, reset }),
-    [progress, solveRate, result, wrongKey, stale, error, add, retryKey, reset],
+    () => ({ progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset }),
+    [progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset],
   );
 }

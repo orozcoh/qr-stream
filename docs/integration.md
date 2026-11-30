@@ -556,20 +556,32 @@ try {
 }
 ```
 
-In React, `useQrStreamReader` exposes `wrongKey` and `retryKey(nextPassphrase)`:
+In React, `useQrStreamReader` exposes `needsPassphrase`, `wrongKey`, and
+`retryKey(nextPassphrase)`. Keep the field visible before and after a failed
+attempt:
 
 ```tsx
 import { useState } from 'react';
 import { useQrStreamReader } from '@orozcoh/qr-stream/react';
 
 function Unlock({ passphrase }: { passphrase?: string }) {
-  const { wrongKey, retryKey } = useQrStreamReader({ passphrase });
+  const { needsPassphrase, wrongKey, retryKey } = useQrStreamReader({ passphrase });
   const [typed, setTyped] = useState('');
 
-  if (!wrongKey) return null;
   return (
     <>
-      <input type="password" value={typed} onChange={(event) => setTyped(event.target.value)} />
+      {needsPassphrase || wrongKey ? (
+        <p role="alert">
+          Enter file password
+          {wrongKey ? ' That passphrase does not match. Try again.' : ''}
+        </p>
+      ) : null}
+      <input
+        type="password"
+        value={typed}
+        placeholder="optional"
+        onChange={(event) => setTyped(event.target.value)}
+      />
       <button type="button" onClick={() => void retryKey(typed)}>Unlock</button>
     </>
   );

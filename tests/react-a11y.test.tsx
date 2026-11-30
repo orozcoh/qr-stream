@@ -22,6 +22,7 @@ const h = vi.hoisted(() => {
       solveRate: 0,
       result: null as { data: Uint8Array; meta: { filename: string } } | null,
       wrongKey: false,
+      needsPassphrase: false,
       stale: false,
       error: null as unknown,
       add: noop,
@@ -80,6 +81,7 @@ const resetState = (): void => {
     solveRate: 0,
     result: null,
     wrongKey: false,
+    needsPassphrase: false,
     stale: false,
     error: null,
   });
@@ -140,7 +142,30 @@ test('a verified transfer announces itself and offers one save anchor', async ()
   expect(view.textContent).toContain('Receive another');
 });
 
+test('always renders the optional password field without a warning', async () => {
+  const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
+
+  const input = view.querySelector('input[type="password"]');
+  expect(input).not.toBeNull();
+  expect(input?.getAttribute('placeholder')).toBe('optional');
+  expect(view.querySelector('[role="alert"]')).toBeNull();
+  expect(view.textContent).toContain('Unlock');
+});
+
+test('an encrypted transfer prompts for the file password before any wrong-key warning', async () => {
+  h.reader.needsPassphrase = true;
+
+  const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
+
+  const alerts = view.querySelectorAll('[role="alert"]');
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.textContent).toBe('Enter file password');
+  expect(view.textContent).not.toContain('That passphrase does not match');
+  expect(view.querySelector('input[type="password"]')).not.toBeNull();
+});
+
 test('a wrong passphrase gets actionable copy and a labelled unlock input', async () => {
+  h.reader.needsPassphrase = true;
   h.reader.wrongKey = true;
   h.reader.error = new WrongKeyError();
 
@@ -151,7 +176,9 @@ test('a wrong passphrase gets actionable copy and a labelled unlock input', asyn
 
   const alerts = view.querySelectorAll('[role="alert"]');
   expect(alerts).toHaveLength(1);
-  expect(alerts[0]?.textContent).toBe('That passphrase does not match. Try again — no need to rescan.');
+  expect(alerts[0]?.textContent).toBe(
+    'Enter file password That passphrase does not match. Try again — no need to rescan.',
+  );
 
   const label = view.querySelector('label[for]');
   const input = view.querySelector('input[type="password"]');
@@ -343,13 +370,14 @@ test('stale frames render sentinel copy', async () => {
   expectNoDefaultCopy(view.innerHTML);
 });
 
-test('the wrong-key panel renders sentinel copy and a sentinel placeholder', async () => {
+test('the unlock panel renders sentinel copy and a sentinel placeholder', async () => {
+  h.reader.needsPassphrase = true;
   h.reader.wrongKey = true;
   h.reader.error = new WrongKeyError();
   const strings = sentinelStrings();
 
   const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder, strings }));
-  expectSentinels(view.innerHTML, ['wrongKey', 'passphraseLabel', 'passphraseInput', 'unlock']);
+  expectSentinels(view.innerHTML, ['enterPassword', 'wrongKey', 'passphraseLabel', 'passphraseInput', 'unlock']);
   expect(view.querySelector('input[type="password"]')?.getAttribute('placeholder')).toBe(
     sentinelValue('passphraseInput'),
   );
@@ -521,7 +549,7 @@ test('keyboard: the sender exposes its controls in DOM order with labels', async
 
   expect(await tabOrder(4)).toEqual([
     'button:Start stream',
-    'input:File — .json',
+    'button:Choose file',
     'select:Density',
     'input:Passphrase — optional',
   ]);
@@ -544,9 +572,13 @@ test('keyboard: the running sender exposes the speed range before the stop butto
 // jsdom never applies the browser's "closed <details> hides its content" rule,
 // so a tab walk keeps going into a closed panel. The default-state assertion is
 // limited to the first stop, which is accurate in both engines.
-test('keyboard: nothing precedes the diagnostics toggle in the default receiver', async () => {
+test('keyboard: the always-visible password field precedes the diagnostics toggle', async () => {
   await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
-  expect(await tabOrder(1)).toEqual(['summary:Cameras reported by this browser (0)']);
+  expect(await tabOrder(3)).toEqual([
+    'input:Passphrase',
+    'button:Unlock',
+    'summary:Cameras reported by this browser (0)',
+  ]);
 });
 
 test('keyboard: an opened diagnostics panel puts rescan after its toggle', async () => {
@@ -555,7 +587,12 @@ test('keyboard: an opened diagnostics panel puts rescan after its toggle', async
   expect(details).not.toBeNull();
   details!.open = true;
 
-  expect(await tabOrder(2)).toEqual(['summary:Cameras reported by this browser (0)', 'button:Rescan cameras']);
+  expect(await tabOrder(4)).toEqual([
+    'input:Passphrase',
+    'button:Unlock',
+    'summary:Cameras reported by this browser (0)',
+    'button:Rescan cameras',
+  ]);
 });
 
 test('keyboard: receiver camera, zoom, and unlock controls are reachable in DOM order', async () => {
@@ -581,8 +618,8 @@ test('keyboard: receiver camera, zoom, and unlock controls are reachable in DOM 
 test('every form control is associated with a non-empty label', async () => {
   h.writer.writer = { k: 40 };
   const idle = await render(createElement(QrStreamSender, { accept: '.json' }));
-  const idleControls = [...idle.querySelectorAll('input, select')];
-  expect(idleControls.length).toBe(3);
+  const idleControls = [...idle.querySelectorAll('input:not([type="file"]), select')];
+  expect(idleControls.length).toBe(2);
 
   for (const control of idleControls) {
     const labels = (control as HTMLInputElement).labels;
@@ -601,7 +638,7 @@ test('every form control is associated with a non-empty label', async () => {
   h.camera.zoomValue = 2;
   const receiver = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
   const receiverControls = [...receiver.querySelectorAll('input, select')];
-  expect(receiverControls.length).toBe(2);
+  expect(receiverControls.length).toBe(3);
 
   for (const control of receiverControls) {
     const labels = (control as HTMLInputElement).labels;
@@ -637,7 +674,7 @@ test('an error is an alert that announces without stealing focus from the retry 
   const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
 
   const alert = view.querySelector('[role="alert"]');
-  expect(alert?.textContent).toBe('That passphrase does not match. Try again — no need to rescan.');
+  expect(alert?.textContent).toBe('Enter file password That passphrase does not match. Try again — no need to rescan.');
   // Announced by role, not reached by tab: the alert has no tabindex.
   expect(alert?.hasAttribute('tabindex')).toBe(false);
 

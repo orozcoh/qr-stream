@@ -441,11 +441,15 @@ camera, and always offers a one-tap "switch camera" over the preview. On Android
 where several rear modules are advertised, the wrong one frequently will not
 focus close enough to scan — that button is the fix.
 
+The receiver always shows the password field, with an `optional` placeholder.
+An encrypted transfer prompts `Enter file password`; the same field stays visible
+through retries, and a wrong key adds the mismatch warning without hiding it.
+
 Hooks, when you want your own layout:
 
 ```ts
 useQrStreamWriter({ data, filename, preset, passphrase, limits }) // { writer, error, pending }
-useQrStreamReader({ passphrase, limits })                         // { progress, solveRate, result, wrongKey, stale, error, add, retryKey, reset }
+useQrStreamReader({ passphrase, limits })                         // { progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset }
 useCameraReader({ deviceId, onSymbol, createDecoder, enabled })   // { videoRef, devices, start, stop, error, ... }
 ```
 
@@ -524,10 +528,12 @@ the optional encoder peer:
 npm install gifenc
 ```
 
-The demo wires this into its **Send** panel. It offers **Preview loop (8 s)** and
-**Full transfer**, reads the sender's current writer, art, and mapping settings
-through `QrStreamSender`'s `createExportSnapshot()` ref, and downloads the
-result. The exported GIF therefore matches the live preview.
+The demo wires this into its **Send** panel as a single **Download GIF** action.
+It exports the full transfer (`K + 25%` frames at 10 fps), reads the sender's
+current writer, art, and mapping settings through `QrStreamSender`'s
+`createExportSnapshot()` ref, and downloads the result. The exported GIF
+therefore matches the live preview. The demo starts at 60% dark clamp with
+duotone enabled, and hides the idle sender stage until **Start stream**.
 
 A preview loop with the current art settings:
 

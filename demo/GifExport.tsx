@@ -1,9 +1,7 @@
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { isQrStreamError } from '@orozcoh/qr-stream';
 import { encodeQrStreamGif, type QrStreamGifResult } from '@orozcoh/qr-stream/gif-export';
 import type { QrStreamSenderHandle } from '@orozcoh/qr-stream/react';
-
-type Mode = 'preview' | 'transfer';
 
 interface GifExportProps {
   senderRef: { current: QrStreamSenderHandle | null };
@@ -25,8 +23,6 @@ function downloadName(filename: string): string {
 }
 
 export function GifExport({ senderRef }: GifExportProps) {
-  const modeId = useId();
-  const [mode, setMode] = useState<Mode>('preview');
   const [useArt, setUseArt] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ frame: number; total?: number } | null>(null);
@@ -52,13 +48,12 @@ export function GifExport({ senderRef }: GifExportProps) {
         return;
       }
 
-      const art = mode === 'preview' || useArt ? snapshot.art : null;
+      const art = useArt ? snapshot.art : null;
       const gif = await encodeQrStreamGif({
         writer: snapshot.writer,
         ...(art === null ? {} : { art, artOptions: snapshot.artOptions }),
-        ...(mode === 'preview'
-          ? { durationSeconds: 8, fps: snapshot.fps }
-          : { frames: Math.ceil(snapshot.writer.k * 1.25), fps: 10 }),
+        frames: Math.ceil(snapshot.writer.k * 1.25),
+        fps: 10,
         scale: 4,
         signal: controller.signal,
         onProgress: (entry) => setProgress({ frame: entry.frame, total: entry.total }),
@@ -91,23 +86,7 @@ export function GifExport({ senderRef }: GifExportProps) {
 
   return (
     <section className="app-export" aria-label="GIF export">
-      <div className="app-export__row">
-        <label className="app-export__label" htmlFor={modeId}>
-          GIF mode
-        </label>
-        <select
-          id={modeId}
-          className="app-export__select"
-          value={mode}
-          disabled={busy}
-          onChange={(event) => setMode(event.target.value as Mode)}
-        >
-          <option value="preview">Preview loop (8 s)</option>
-          <option value="transfer">Full transfer</option>
-        </select>
-      </div>
-
-      {mode === 'transfer' ? (
+      <div className="app-export__inner">
         <label className="app-export__check">
           <input
             type="checkbox"
@@ -117,52 +96,46 @@ export function GifExport({ senderRef }: GifExportProps) {
           />
           <span>Use current art</span>
         </label>
-      ) : null}
 
-      <p className="app-export__note">
-        {mode === 'preview'
-          ? 'Current art and settings, 8 second loop.'
-          : 'K + 25% frames, plain unless current art is enabled.'}
-      </p>
-
-      <div className="app-export__row">
-        <button
-          type="button"
-          className="app__button app__button--primary"
-          data-testid="download-gif"
-          disabled={busy}
-          onClick={() => void start()}
-        >
-          {busy ? 'Encoding…' : 'Download GIF'}
-        </button>
-        {busy ? (
-          <button type="button" className="app__button" onClick={cancel}>
-            Cancel
+        <div className="app-export__row">
+          <button
+            type="button"
+            className="app__button app__button--primary"
+            data-testid="download-gif"
+            disabled={busy}
+            onClick={() => void start()}
+          >
+            {busy ? 'Encoding…' : 'Download GIF'}
           </button>
+          {busy ? (
+            <button type="button" className="app__button" onClick={cancel}>
+              Cancel
+            </button>
+          ) : null}
+        </div>
+
+        {progress !== null ? (
+          <p className="app-export__status" role="status">
+            Encoding frame {progress.frame}
+            {progress.total === undefined ? '' : ` / ${progress.total}`}…
+          </p>
         ) : null}
+
+        {error !== null ? (
+          <p className="app-export__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        {result !== null ? (
+          <p className="app-export__status" data-testid="gif-export-status" role="status">
+            Downloaded {result.frameCount} frames · {formatDuration(result.durationMs)} ·{' '}
+            {formatBytes(result.bytes.length)}
+          </p>
+        ) : null}
+
+        <p className="app-export__note">GIFs are recordings. Encrypt sensitive payloads.</p>
       </div>
-
-      {progress !== null ? (
-        <p className="app-export__status" role="status">
-          Encoding frame {progress.frame}
-          {progress.total === undefined ? '' : ` / ${progress.total}`}…
-        </p>
-      ) : null}
-
-      {error !== null ? (
-        <p className="app-export__error" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {result !== null ? (
-        <p className="app-export__status" data-testid="gif-export-status" role="status">
-          Downloaded {result.frameCount} frames · {formatDuration(result.durationMs)} ·{' '}
-          {formatBytes(result.bytes.length)}
-        </p>
-      ) : null}
-
-      <p className="app-export__note">GIFs are recordings. Encrypt sensitive payloads.</p>
     </section>
   );
 }
