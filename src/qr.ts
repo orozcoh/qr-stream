@@ -11,3 +11,5 @@ export {
   type ArtRasterOptions,
   type ArtSource,
 } from './qr/art.js';
+export { createQrStreamFrames, type QrStreamFrame, type QrStreamFramesOptions } from './qr/frames.js';
+export type { QrStreamWriter } from '../core/writer.js';
