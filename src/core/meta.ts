@@ -1,4 +1,5 @@
 import { QrStreamError } from './errors.js';
+import { truncateUtf8 } from './text.js';
 
 export interface StreamMeta {
   /** Original file name, at most 64 UTF-8 bytes. */
@@ -37,16 +38,6 @@ const UNSAFE_FILENAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028\u20
 export function sanitizeFilename(name: string): string {
   const cleaned = name.replace(UNSAFE_FILENAME_CHARS, '').trim();
   return cleaned.length > 0 ? cleaned : 'payload';
-}
-
-/** Trim to a byte budget without cutting a multi-byte code point in half. */
-function truncateUtf8(text: string, maxBytes: number): Uint8Array {
-  const full = new TextEncoder().encode(text);
-  if (full.length <= maxBytes) return full;
-
-  let end = maxBytes;
-  while (end > 0 && ((full[end] as number) & 0b1100_0000) === 0b1000_0000) end -= 1;
-  return full.subarray(0, end);
 }
 
 function invalidMetadata(message: string): QrStreamError {

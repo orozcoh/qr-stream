@@ -3,7 +3,7 @@
     "name": "@orozcoh/qr-stream",
     "path": "dist/index.js",
     "gzip": true,
-    "limit": "6 kB"
+    "limit": "6.5 kB"
   },
   {
     "name": "@orozcoh/qr-stream/browser",

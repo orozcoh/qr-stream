@@ -77,6 +77,18 @@ describe('0.2 interop', () => {
     expect(result?.data).toEqual(compressiblePayload);
   });
 
+  test('a no-text 1.0 writer is byte-identical to the frozen 0.2 writer', async () => {
+    const payload = makePayload(4096);
+    const options = { filename: 'same.bin', preset: 'fast' as const, sessionId: SESSION_ID };
+    const legacy = await createLegacyWriter(payload, options);
+    const current = await createQrStreamWriter(payload, {
+      ...options,
+      limits: { maxInputBytes: 1024 * 1024 },
+    });
+
+    expect(await sourcePackets(current)).toEqual(await sourcePackets(legacy));
+  });
+
   test('the 1.0 reader reads a frozen 0.2 writer stream (plain)', async () => {
     const payload = makePayload(4096);
     const writer = await createLegacyWriter(payload, {
@@ -105,6 +117,19 @@ describe('0.2 interop', () => {
     feed(reader, await sourcePackets(writer));
     const result = await reader.result('correct horse battery staple');
     expect(result?.data).toEqual(compressiblePayload);
+  });
+
+  test('a wire 2 stream is not readable by the frozen 0.2 reader', async () => {
+    const writer = await createQrStreamWriter(makePayload(4096), {
+      filename: 'text.bin',
+      preset: 'fast',
+      sessionId: SESSION_ID,
+      frameText: 'hello',
+      limits: { maxInputBytes: 1024 * 1024 },
+    });
+
+    const reader = createLegacyReader();
+    for (const packet of await sourcePackets(writer)) expect(reader.add(packet)).toBe('invalid');
   });
 
   test('the 1.0 reader reconstructs the committed 0.2 golden streams', async () => {

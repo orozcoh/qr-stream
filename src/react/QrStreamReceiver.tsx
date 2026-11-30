@@ -31,6 +31,12 @@ export interface QrStreamReceiverProps {
   decoder(): Promise<FrameDecoder>;
   /** `auto` shows the picker only when the device reports more than one camera. */
   cameraControls?: 'auto' | 'hidden' | 'always';
+  /**
+   * Open the camera while true. Turning it false releases the camera but keeps
+   * the typed passphrase and reader state; turning it true opens it again.
+   * Default `true`.
+   */
+  enabled?: boolean;
   /** Offer a save link. On by default: a received file you cannot save is a dead end. */
   download?: boolean;
   /** Passed through to the reader. */
@@ -48,6 +54,7 @@ export function QrStreamReceiver({
   passphrase,
   decoder,
   cameraControls = 'auto',
+  enabled = true,
   download = true,
   limits,
   onComplete,
@@ -67,7 +74,6 @@ export function QrStreamReceiver({
     devices,
     activeId,
     select,
-    cycle,
     rescan,
     start,
     switching,
@@ -77,6 +83,7 @@ export function QrStreamReceiver({
     zoomValue,
     setZoom,
   } = useCameraReader({
+    enabled,
     onSymbol: add,
     createDecoder: decoder,
   });
@@ -128,7 +135,6 @@ export function QrStreamReceiver({
       ? 0
       : Math.min(99, Math.round((progress.received / progress.k) * 100));
   const showCameraPicker = cameraControls === 'always' || (cameraControls === 'auto' && devices.length > 1);
-  const showSwitch = cameraControls !== 'hidden' && devices.length > 1;
 
   return (
     <div className={className ? `qrs ${className}` : 'qrs'}>
@@ -142,17 +148,6 @@ export function QrStreamReceiver({
       {cameraError && CAMERA_RETRY_RECOVERIES.has(cameraError.recovery) ? (
         <button type="button" className="qrs__button" onClick={() => void start()}>
           {text.tryAgain}
-        </button>
-      ) : null}
-
-      {showSwitch ? (
-        <button
-          type="button"
-          className="qrs__button qrs__button--ghost"
-          onClick={() => void cycle()}
-          disabled={switching}
-        >
-          {switching ? text.switching : text.switchCamera}
         </button>
       ) : null}
 
@@ -228,7 +223,7 @@ export function QrStreamReceiver({
           </p>
         ) : null}
         <div className="qrs__field">
-          <label className="qrs__label" htmlFor={unlockId}>
+          <label className="qrs__sr-only" htmlFor={unlockId}>
             {text.passphraseLabel}
           </label>
           <input

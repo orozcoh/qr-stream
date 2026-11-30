@@ -51,11 +51,17 @@ const h = vi.hoisted(() => {
       setZoom: async (): Promise<void> => undefined,
     },
     writer: { writer: null as unknown, error: null as unknown, pending: false },
+    cameraOptions: null as { enabled?: boolean } | null,
   };
 });
 
 vi.mock('../src/react/useQrStreamReader', () => ({ useQrStreamReader: () => h.reader }));
-vi.mock('../src/react/useCameraReader', () => ({ useCameraReader: () => h.camera }));
+vi.mock('../src/react/useCameraReader', () => ({
+  useCameraReader: (options: { enabled?: boolean }) => {
+    h.cameraOptions = options;
+    return h.camera;
+  },
+}));
 vi.mock('../src/react/useQrStreamWriter', () => ({ useQrStreamWriter: () => h.writer }));
 // jsdom has no 2d context, and the running sender only needs the controller's
 // lifecycle to flip `running`.
@@ -95,6 +101,7 @@ const resetState = (): void => {
     zoomValue: 0,
   });
   Object.assign(h.writer, { writer: null, error: null, pending: false });
+  h.cameraOptions = null;
 };
 
 let container: HTMLDivElement;
@@ -147,9 +154,14 @@ test('always renders the optional password field without a warning', async () =>
 
   const input = view.querySelector('input[type="password"]');
   expect(input).not.toBeNull();
-  expect(input?.getAttribute('placeholder')).toBe('optional');
+  expect(input?.getAttribute('placeholder')).toBe('Passphrase (optional)');
   expect(view.querySelector('[role="alert"]')).toBeNull();
   expect(view.textContent).toContain('Unlock');
+});
+
+test('the receiver passes enabled to the camera hook', async () => {
+  await render(createElement(QrStreamReceiver, { decoder: stubDecoder, enabled: false }));
+  expect(h.cameraOptions?.enabled).toBe(false);
 });
 
 test('an encrypted transfer prompts for the file password before any wrong-key warning', async () => {
@@ -288,19 +300,30 @@ test('the running sender renders sentinel speed, stop, and stop-to-change copy',
   expectNoDefaultCopy(view.innerHTML);
 });
 
-test('the idle sender renders sentinel ready and preparing copy', async () => {
+test('the idle sender keeps the start label while the writer is pending', async () => {
   const strings = sentinelStrings();
 
   h.writer.writer = { k: 40 };
   const ready = await render(createElement(QrStreamSender, { strings }));
-  expectSentinels(ready.innerHTML, ['ready']);
+  expectSentinels(ready.innerHTML, ['ready', 'start']);
   expectNoDefaultCopy(ready.innerHTML);
 
-  h.writer.writer = null;
   h.writer.pending = true;
-  const preparing = await render(createElement(QrStreamSender, { strings }));
-  expectSentinels(preparing.innerHTML, ['preparing']);
-  expectNoDefaultCopy(preparing.innerHTML);
+  const pending = await render(createElement(QrStreamSender, { strings }));
+  expectSentinels(pending.innerHTML, ['ready', 'start']);
+  expect(pending.innerHTML).not.toContain(sentinelValue('preparing'));
+  expectNoDefaultCopy(pending.innerHTML);
+});
+
+test('closing the send modal stops a running stream but keeps the writer', async () => {
+  h.writer.writer = { k: 40 };
+  const view = await render(createElement(QrStreamSender, { active: true }));
+
+  await clickButton(view, 'Start stream');
+  expect(view.textContent).toContain('Stop stream');
+
+  await render(createElement(QrStreamSender, { active: false }));
+  expect(view.textContent).toContain('Start stream');
 });
 
 async function pickFile(view: HTMLElement, file: { name: string; type: string; size: number }): Promise<void> {
@@ -334,7 +357,7 @@ test('an oversized file renders the sentinel notice', async () => {
   expectNoDefaultCopy(view.innerHTML);
 });
 
-test('the receiver renders sentinel camera, switch, and zoom copy', async () => {
+test('the receiver renders sentinel camera, zoom, and rescan copy', async () => {
   h.camera.devices = [device('cam1', 'Back camera'), device('cam2', 'Front camera')];
   h.camera.activeId = 'cam1';
   h.camera.zoom = { min: 1, max: 4, step: 0.1 };
@@ -342,12 +365,12 @@ test('the receiver renders sentinel camera, switch, and zoom copy', async () => 
   const strings = sentinelStrings();
 
   const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder, strings }));
-  expectSentinels(view.innerHTML, ['camera', 'switchCamera', 'zoom']);
+  expectSentinels(view.innerHTML, ['camera', 'zoom', 'rescan']);
   expectNoDefaultCopy(view.innerHTML);
 
   h.camera.switching = true;
   const switching = await render(createElement(QrStreamReceiver, { decoder: stubDecoder, strings }));
-  expectSentinels(switching.innerHTML, ['switching', 'scanning']);
+  expectSentinels(switching.innerHTML, ['scanning']);
   expectNoDefaultCopy(switching.innerHTML);
 });
 
@@ -547,10 +570,11 @@ test('keyboard: the sender exposes its controls in DOM order with labels', async
   h.writer.writer = { k: 40 };
   await render(createElement(QrStreamSender, { accept: '.json' }));
 
-  expect(await tabOrder(4)).toEqual([
+  expect(await tabOrder(5)).toEqual([
     'button:Start stream',
     'button:Choose file',
     'select:Density',
+    'input:Public message — optional',
     'input:Passphrase — optional',
   ]);
 });
@@ -604,8 +628,7 @@ test('keyboard: receiver camera, zoom, and unlock controls are reachable in DOM 
   h.reader.error = new WrongKeyError();
   await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
 
-  expect(await tabOrder(7)).toEqual([
-    'button:Switch camera',
+  expect(await tabOrder(6)).toEqual([
     'select:Camera',
     'input:Zoom — 2.0×',
     'input:Passphrase',
@@ -619,7 +642,7 @@ test('every form control is associated with a non-empty label', async () => {
   h.writer.writer = { k: 40 };
   const idle = await render(createElement(QrStreamSender, { accept: '.json' }));
   const idleControls = [...idle.querySelectorAll('input:not([type="file"]), select')];
-  expect(idleControls.length).toBe(2);
+  expect(idleControls.length).toBe(3);
 
   for (const control of idleControls) {
     const labels = (control as HTMLInputElement).labels;
@@ -644,6 +667,18 @@ test('every form control is associated with a non-empty label', async () => {
     const labels = (control as HTMLInputElement).labels;
     expect(normalize(labels?.[0]?.textContent), control.outerHTML).not.toBe('');
   }
+});
+
+test('the public message input truncates to 100 UTF-8 bytes', async () => {
+  const view = await render(createElement(QrStreamSender, {}));
+  const input = view.querySelector('input[type="text"]') as HTMLInputElement;
+
+  await act(async () => {
+    await userEvent.type(input, 'é'.repeat(60));
+  });
+
+  expect(input.value).toBe('é'.repeat(50));
+  expect(new TextEncoder().encode(input.value).length).toBe(100);
 });
 
 test('every button and the QR canvas has an accessible name', async () => {

@@ -54,10 +54,11 @@ follows:
 - The reader rejects an unknown wire version, reserved flag bits, `k` outside
   `1..MAX_SOURCE_BLOCKS`, `blockSize` above the writer's maximum frame payload,
   and a declared `k × blockSize` larger than the wire budget plus metadata and
-  one block. A 21-byte frame cannot drive unbounded fountain work.
-- The reader locks `sessionId`, `k`, `blockSize`, and `flags` to the first frame
-  it accepts. A later frame that disagrees is `invalid` or `stale-session`; a
-  frame from another transfer cannot contaminate the current one.
+  one block. A tiny frame cannot drive unbounded fountain work.
+- The reader locks wire `version`, `sessionId`, `k`, `blockSize`, and `flags` to
+  the first frame it accepts. A later frame that disagrees is `invalid` or
+  `stale-session`; a frame from another transfer or layout cannot contaminate
+  the current one.
 - Metadata parsing is bounds-checked: version, filename length, fixed fields,
   salt/nonce lengths, iteration count, and trailing bytes. Malformed metadata
   becomes `INVALID_METADATA` (`rescan`), not an out-of-bounds read.
@@ -117,6 +118,27 @@ Sanitizing a name is not a path policy. A host that writes to disk must treat th
 name as a display label, keep its own destination directory, and never
 concatenate it into a privileged path. In the browser, the packaged receiver uses
 a `download` attribute on a blob URL; it never writes to the filesystem.
+
+### Frame text
+
+Wire 2 can carry an optional public label at the start of every frame. Scanners
+that render raw bytes show it before the binary; the receiver app does not need
+it.
+
+- It is **public**: anyone in the room, any screenshot, and any recording can
+  read it, with or without the passphrase.
+- It is **unauthenticated**: the frame CRC proves the frame arrived intact, but
+  the label is outside the metadata AAD and the payload SHA-256. A screen
+  attacker or a reposted recording can change it without breaking decryption.
+- The writer replaces controls, bidi controls, invisible format characters, and
+  line separators with spaces, then truncates to 100 UTF-8 bytes. That prevents
+  hidden or reordered text inside the label; it does not stop a host from
+  writing a misleading message.
+- Hosts must present it as a sender-supplied label, not a trusted instruction,
+  and must not auto-open links. The library never follows it.
+
+The label is visible to any other app scanning the sender's screen. That is the
+feature; do not put secrets in it.
 
 ### WASM supply chain and no CDN
 
@@ -189,7 +211,7 @@ The constants are not just UX budgets; they bound work an attacker can request:
 | `MAX_WIRE_BYTES` | 1 MiB | A stream larger than the receiver will ever need to assemble. |
 | `MAX_INPUT_BYTES` | 8 MiB | A sender preparing a huge raw allocation. |
 | `MAX_DECODED_BYTES` | 8 MiB | A gzip bomb expanding without limit. |
-| `MAX_SOURCE_BLOCKS` | 1252 | A tiny frame declaring a huge `k` and driving superlinear fountain work. |
+| `MAX_SOURCE_BLOCKS` | 1424 | A tiny frame declaring a huge `k` and driving superlinear fountain work. The bound uses the smallest legal block (737 bytes, the `fast` preset with a full 100-byte frame text). |
 | Max `blockSize` | 2933 | A frame declaring a block larger than a legal QR payload. |
 | Max KDF iterations | 2,000,000 | An absurd PBKDF2 count in peer metadata. |
 | 60 consecutive decode failures | one report | A decoder that is silently broken, instead of endless per-frame errors. |

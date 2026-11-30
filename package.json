@@ -1,6 +1,6 @@
 {
   "name": "@orozcoh/qr-stream",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0-rc.4",
   "description": "Reliable one-way file transfer between devices using animated fountain-coded QR codes, with an offline PWA and a React reader/writer.",
   "keywords": [
     "qr",
@@ -66,6 +66,7 @@
     "demo:build": "vite build --config demo/vite.config.ts",
     "demo:preview": "vite preview --config demo/vite.config.ts",
     "demo:dev": "vite --config demo/vite.config.ts",
+    "preview:tailscale": "node scripts/preview-tailscale.mjs",
     "examples:build": "vite build --config examples/vite.config.ts",
     "docs:build": "typedoc",
     "deploy": "wrangler deploy",

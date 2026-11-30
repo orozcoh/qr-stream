@@ -216,6 +216,7 @@ export interface QrStreamReceiverProps {
     className?: string;
     decoder(): Promise<FrameDecoder>;
     download?: boolean;
+    enabled?: boolean;
     formatError?(error: QrStreamError): string;
     limits?: ReaderLimits;
     // (undocumented)
@@ -255,10 +256,12 @@ export interface QrStreamSenderHandle {
 // @public (undocumented)
 export interface QrStreamSenderProps {
     accept?: string;
+    active?: boolean;
     art?: boolean | QrStreamSenderArtOptions;
     // (undocumented)
     className?: string;
     formatError?(error: QrStreamError): string;
+    frameText?: string;
     limits?: TransferLimits;
     maxBytes?: number;
     onRunningChange?(running: boolean): void;
@@ -310,6 +313,8 @@ export interface QrStreamStrings {
     fileTooLarge: string;
     // (undocumented)
     fileTypeRejected: string;
+    frameText: string;
+    frameTextHint: string;
     // (undocumented)
     gifHint: string;
     gifLabel: string;
@@ -354,10 +359,6 @@ export interface QrStreamStrings {
     // (undocumented)
     stopToChange: string;
     // (undocumented)
-    switchCamera: string;
-    // (undocumented)
-    switching: string;
-    // (undocumented)
     switchToNew: string;
     // (undocumented)
     tableFacing: string;
@@ -387,6 +388,7 @@ export interface QrStreamWriter {
     encrypted: boolean;
     // (undocumented)
     flags: number;
+    frameText: string;
     k: number;
     // (undocumented)
     meta: StreamMeta;
@@ -399,6 +401,7 @@ export interface QrStreamWriter {
     sessionId: number;
     version: number;
     wireBytes: number;
+    wireVersion: 1 | 2;
 }
 
 // @public
@@ -532,6 +535,7 @@ export interface UseQrStreamWriterOptions {
     data: Uint8Array | null;
     // (undocumented)
     filename: string;
+    frameText?: string;
     limits?: TransferLimits;
     // (undocumented)
     passphrase?: string;

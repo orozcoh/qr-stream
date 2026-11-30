@@ -8,6 +8,11 @@ export interface UseQrStreamWriterOptions {
   filename: string;
   preset: PresetName;
   passphrase?: string;
+  /**
+   * Optional public text carried at the start of every frame. Empty keeps the
+   * wire 1 layout; changing it rebuilds the writer and starts a new session.
+   */
+  frameText?: string;
   /** Transfer budgets. Each value may only tighten the library default. */
   limits?: TransferLimits;
 }
@@ -27,7 +32,7 @@ interface WriterState {
 
 /** Builds a writer whenever the input or settings change; cancels in flight. */
 export function useQrStreamWriter(options: UseQrStreamWriterOptions): UseQrStreamWriterResult {
-  const { data, filename, preset, passphrase, limits } = options;
+  const { data, filename, preset, passphrase, frameText, limits } = options;
 
   // Limits are compared by their primitive values, not by object identity: an
   // inline `limits={{ maxWireBytes: 4096 }}` on every render must not rebuild
@@ -40,7 +45,7 @@ export function useQrStreamWriter(options: UseQrStreamWriterOptions): UseQrStrea
   // effect that builds the next writer runs after the render. Without it, the
   // passphrase-changed render still sees the previous cleartext writer.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the values are identity inputs, not memo inputs
-  const settingsKey = useMemo(() => ({}), [data, filename, preset, passphrase, maxWireBytes, maxInputBytes]);
+  const settingsKey = useMemo(() => ({}), [data, filename, preset, passphrase, frameText, maxWireBytes, maxInputBytes]);
   const [state, setState] = useState<WriterState | null>(null);
   const [error, setError] = useState<QrStreamError | null>(null);
 
@@ -56,6 +61,7 @@ export function useQrStreamWriter(options: UseQrStreamWriterOptions): UseQrStrea
       filename,
       preset,
       ...(passphrase ? { passphrase } : {}),
+      ...(frameText ? { frameText } : {}),
       ...(limits ? { limits } : {}),
     })
       .then((created) => {

@@ -6,6 +6,7 @@ import { encodeSymbol } from './fountain.js';
 import { GCM_TAG_BYTES, MAX_META_OVERHEAD, resolveTransferLimits } from './limits.js';
 import { encodeMeta, normalizeFilename, writeVarint, type StreamMeta } from './meta.js';
 import { FLAG_ENCRYPTED, FLAG_GZIP, encodePacket } from './packet.js';
+import { normalizeFrameText } from './text.js';
 import { FRAME_OVERHEAD, PRESETS, type PresetName, type TransferLimits } from './types.js';
 
 export interface WriterOptions {
@@ -13,6 +14,15 @@ export interface WriterOptions {
   preset: PresetName;
   /** Enables encryption. Blank or omitted means the payload travels in the clear. */
   passphrase?: string;
+  /**
+   * Optional human-readable prefix carried at the start of every frame, so a
+   * generic QR scanner shows prose before the binary. Normalized to at most
+   * 100 UTF-8 bytes. Empty or omitted keeps the wire 1 layout byte-for-byte.
+   *
+   * The text is public and unauthenticated: anyone who sees the screen or a
+   * screenshot can read it. Never put a secret in it.
+   */
+  frameText?: string;
   /** Override for tests; a random 32-bit id otherwise. */
   sessionId?: number;
   /** Transfer budgets. Each value may only tighten the library default. */
@@ -24,6 +34,10 @@ export interface QrStreamWriter {
   preset: PresetName;
   /** QR version of the preset. */
   version: number;
+  /** Wire layout the packets use: 1 without text, 2 with text. */
+  wireVersion: 1 | 2;
+  /** Normalized text actually carried by every frame; `''` on wire 1. */
+  frameText: string;
   /** Source block count. */
   k: number;
   blockSize: number;
@@ -159,7 +173,10 @@ export async function createQrStreamWriter(data: Uint8Array, options: WriterOpti
     throw new PayloadTooLargeError('wire', payload.length, payloadBudget);
   }
 
-  const blockSize = qrCapacity(PRESETS[options.preset].version) - FRAME_OVERHEAD;
+  const textBytes = normalizeFrameText(options.frameText);
+  const hasText = textBytes.length > 0;
+  const wireVersion = hasText ? 2 : 1;
+  const blockSize = qrCapacity(PRESETS[options.preset].version) - FRAME_OVERHEAD - (hasText ? textBytes.length + 1 : 0);
   const k = Math.max(1, Math.ceil(payload.length / blockSize));
 
   const blocks: Uint8Array[] = [];
@@ -176,6 +193,8 @@ export async function createQrStreamWriter(data: Uint8Array, options: WriterOpti
     sessionId,
     preset: options.preset,
     version: PRESETS[options.preset].version,
+    wireVersion,
+    frameText: hasText ? new TextDecoder().decode(textBytes) : '',
     k,
     blockSize,
     flags,
@@ -187,13 +206,14 @@ export async function createQrStreamWriter(data: Uint8Array, options: WriterOpti
     async *packets() {
       for (let symbolIdx = 0; ; symbolIdx += 1) {
         yield encodePacket({
-          version: 1,
+          version: wireVersion,
           flags,
           sessionId,
           symbolIdx: symbolIdx % 0xffff,
           k,
           blockSize,
           payload: encodeSymbol(blocks, sessionId, symbolIdx),
+          ...(hasText ? { frameText: textBytes } : {}),
         });
       }
     },

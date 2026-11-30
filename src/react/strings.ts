@@ -22,6 +22,10 @@ export interface QrStreamStrings {
   stopToChange: string;
   file: string;
   density: string;
+  /** Optional public text carried in every frame. */
+  frameText: string;
+  /** Why the frame text exists and what it costs. */
+  frameTextHint: string;
   passphrase: string;
   optional: string;
   /** Sender placeholder: the passphrase is spoken, not transferred. */
@@ -55,8 +59,6 @@ export interface QrStreamStrings {
   cameraUnavailable: string;
   /** Retry action for a camera failure the host can recover from. */
   tryAgain: string;
-  switchCamera: string;
-  switching: string;
   camera: string;
   zoom: string;
   stale: string;
@@ -94,10 +96,12 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   stopToChange: 'Stop the stream to change the file, density, or passphrase.',
   file: 'File',
   density: 'Density',
+  frameText: 'Public message',
+  frameTextHint: 'visible to anyone who scans · up to 100 bytes',
   passphrase: 'Passphrase',
   optional: '— optional',
   passphraseHint: 'say it aloud, type it on both devices',
-  passphraseInput: 'optional',
+  passphraseInput: 'Passphrase (optional)',
   enterPassword: 'Enter file password',
   accepts: '— {types}',
   selectFile: 'Choose file',
@@ -115,13 +119,11 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   artTruncated: 'Using the first {frames} frames.',
   artClamp: 'Dark clamp — {percent}%',
   artRisky: 'risky',
-  artDuotone: 'Duotone light modules',
-  artKeepPatterns: 'Keep finder & timing patterns black',
+  artDuotone: 'Duotone',
+  artKeepPatterns: 'Black tracking patterns',
   cameraPreview: 'Camera preview',
   cameraUnavailable: 'Camera unavailable',
   tryAgain: 'Try again',
-  switchCamera: 'Switch camera',
-  switching: 'Switching…',
   camera: 'Camera',
   zoom: 'Zoom — {value}×',
   stale: 'A different transfer is being sent. This one cannot finish from it.',

@@ -14,7 +14,9 @@ function withMagic(bytes: Uint8Array): Uint8Array {
 
 const packetFields: fc.Arbitrary<Packet> = fc
   .record({
-    version: fc.integer({ min: 0, max: 0xff }),
+    // Version 2 requires frame text; the dedicated wire 2 property below
+    // covers that layout.
+    version: fc.integer({ min: 0, max: 0xff }).filter((version) => version !== 2),
     flags: fc.integer({ min: 0, max: 0xff }),
     sessionId: fc.integer({ min: 0, max: 0xffff_ffff }),
     symbolIdx: fc.integer({ min: 0, max: 0xffff }),
@@ -69,6 +71,24 @@ describe('packet decoding fuzz', () => {
         expect(decoded).not.toBeNull();
         expect(decoded).toEqual(packet);
       }),
+    );
+  });
+
+  test('wire 2 never throws and round-trips its text', () => {
+    fc.assert(
+      fc.property(
+        packetFields,
+        fc
+          .uint8Array({ minLength: 1, maxLength: 100 })
+          // NUL is the terminator; normalizeFrameText strips it, so it never
+          // reaches the codec as frame text.
+          .filter((bytes) => !bytes.includes(0)),
+        (packet, frameText) => {
+          const decoded = decodePacket(encodePacket({ ...packet, version: 2, frameText }));
+          expect(decoded?.frameText).toEqual(frameText);
+          expect(decoded?.payload).toEqual(packet.payload);
+        },
+      ),
     );
   });
 

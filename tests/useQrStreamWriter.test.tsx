@@ -123,6 +123,25 @@ test('WIRE_TOO_LARGE survives the hook instead of becoming INVALID_ARGUMENT', as
   view.unmount();
 });
 
+test('frameText selects wire 2 and an empty value returns to wire 1', async () => {
+  const view = renderHarness({
+    data: new TextEncoder().encode('{"small":true}'),
+    filename: 'small.json',
+    preset: 'fast',
+  });
+
+  await settle(() => expect(view.result.writer).not.toBeNull());
+  expect(view.result.writer?.wireVersion).toBe(1);
+
+  view.rerender({ frameText: 'hello' });
+  await settle(() => expect(view.result.writer?.wireVersion).toBe(2));
+  expect(view.result.writer?.frameText).toBe('hello');
+
+  view.rerender({ frameText: '' });
+  await settle(() => expect(view.result.writer?.wireVersion).toBe(1));
+  view.unmount();
+});
+
 test('an inline limits object with equal values does not rebuild the writer', async () => {
   const view = renderHarness({
     data: new TextEncoder().encode('{"small":true}'),

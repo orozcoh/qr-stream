@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.4 — 2026-11-30
+
+**Release candidate.** Adds optional frame text (wire 2), GIF export, and the
+receiver password prompt. Streams without frame text remain wire 1 and keep the
+older receiver compatibility promise.
+
+### Frame text (wire 2)
+
+- `createQrStreamWriter` accepts `frameText`; `QrStreamSender` renders a public
+  message input and accepts the prop.
+- Up to 100 UTF-8 bytes at byte 0, followed by a NUL and the normal packet. The
+  frame still fills the QR capacity, so the QR version and density do not
+  change; the payload shrinks by the text length plus one byte.
+- Empty or omitted → wire 1, byte-for-byte. A no-text stream stays readable by
+  rc.3/rc.2/rc.1/`0.2.0` receivers.
+- The reader reads wire 1 and wire 2. `MAX_SOURCE_BLOCKS` is recomputed for the
+  737-byte worst-case block (1424).
+- The text is public and unauthenticated: outside the GCM AAD and the payload
+  SHA-256. Hosts must present it as a label, not a trusted instruction.
+- The wire layout is documented in `docs/wire-format.md`.
+- The core bundle is about 6.3 kB gzipped, 202 B over the old 6 kB limit; the
+  size budget moves to 6.5 kB.
 
 ### GIF export
 
@@ -25,8 +46,25 @@
 - `useQrStreamReader` exposes `needsPassphrase` so headless hosts can match the
   packaged receiver's behavior.
 
+### UI copy
+
+- The receiver password field drops its visible title; the placeholder is now
+  `Passphrase (optional)`. The label stays visually hidden for screen readers.
+- The receiver's redundant **Switch camera** button is removed; the camera
+  picker handles switching. The `switchCamera` and `switching` string keys are
+  removed, so hosts that override them must drop those overrides.
+- The art checkboxes are now simply **Duotone** and **Black tracking patterns**.
+- Closing the demo modal no longer resets the sender or receiver form; the
+  stream and camera stop while the components stay mounted. The demo's modal no
+  longer auto-focuses the passphrase field.
+- The sender's **Start stream** button shows “Preparing…” only after a click, not
+  while a keystroke rebuilds the writer.
+- The receiver camera preview is square (1:1) instead of 4:3, matching the QR.
+
 ### Demo polish
 
+- New `pnpm preview:tailscale` starts the built demo and exposes it over HTTPS
+  through Tailscale Serve for phone testing.
 - The receiver camera picker uses the same 360px control width as the password
   field and primary buttons.
 - The payload and GIF art pickers share the first row at 50/50 width.

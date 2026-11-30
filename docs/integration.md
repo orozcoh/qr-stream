@@ -53,6 +53,7 @@ const writer = await createQrStreamWriter(bytes, {
   filename: 'report.json',
   preset: 'balanced', // 'fast' | 'balanced' | 'dense' | 'extreme'
   // passphrase: 'spoken aloud', // omit for a clear transfer
+  // frameText: 'QR Stream transfer — open the QR Stream app', // optional, wire 2
 });
 
 const canvas = document.querySelector('canvas')!;
@@ -88,6 +89,40 @@ For a packet source you generate yourself, the low-level form still exists:
 ```ts
 renderQrStream({ packets: myPackets, version: 25, fps: 10, canvas });
 ```
+
+### Optional public frame text
+
+`frameText` puts a readable label at the start of every frame. Scanners that
+render raw bytes show the prose before the binary:
+
+```ts
+const writer = await createQrStreamWriter(bytes, {
+  filename: 'report.json',
+  preset: 'balanced',
+  frameText: 'QR Stream transfer — open the QR Stream app to receive',
+});
+
+writer.frameText; // normalized, at most 100 UTF-8 bytes
+writer.wireVersion; // 2
+```
+
+- Empty or omitted keeps the wire 1 layout byte-for-byte, and older receivers
+  still read it.
+- 1–100 UTF-8 bytes. Every byte comes out of the payload, not the QR density:
+  at `fast`, a 100-byte label costs about 14% more frames.
+- The text is public and unauthenticated. It is outside the passphrase and is
+  not covered by AES-GCM or the payload SHA-256. Never put a secret in it.
+- Controls, bidi controls, invisible format characters, and line separators are
+  replaced with spaces; the result is truncated on a code-point boundary. ASCII
+  is the safest choice.
+- The packaged sender renders an input for it; a host can also set the prop:
+
+```tsx
+<QrStreamSender frameText="QR Stream transfer — open the QR Stream app" />
+```
+
+For a modal that stays mounted, pass `active={isOpen}`. Closing the modal stops
+the stream and keeps the selected file and settings; starting again is a click.
 
 ### Fixed-size stage
 
@@ -257,9 +292,9 @@ once keeps the call site predictable.
 - Unmounting the component also stops the camera, including an open that is
   still waiting for the decoder to load.
 
-For a modal using the hook, pass `enabled: isOpen`. The packaged
-`QrStreamReceiver` has no `enabled` prop: mount it only while the dialog is
-open, and unmounting stops the camera.
+For a modal that stays mounted, pass `enabled={isOpen}` to
+`QrStreamReceiver`. Closing the modal stops the camera and keeps the typed
+passphrase and reader state; reopening starts the camera again.
 
 ### Typed errors and recovery
 
@@ -456,11 +491,16 @@ per-frame setting.
 
 ### 0.2 compatibility
 
-The wire format did not change in 1.0. A 1.0 stream is readable by a 0.2
-receiver when the plaintext is **at most 1 MiB**, because the compressed body is
-then at most 1 MiB and the decoded result stays under 0.2's cap. A 1.0 sender
-can accept up to 8 MiB of raw input as long as the compressed wire fits; a 0.2
-receiver rejects a decoded result over 1 MiB.
+The wire format gained an opt-in version 2 for frame text. A 1.0 build reads
+both versions. A 1.0 stream with **no frame text** is wire 1 and is readable by
+a 0.2 receiver when the plaintext is **at most 1 MiB**, because the compressed
+body is then at most 1 MiB and the decoded result stays under 0.2's cap. A 1.0
+sender can accept up to 8 MiB of raw input as long as the compressed wire fits;
+a 0.2 receiver rejects a decoded result over 1 MiB.
+
+A stream **with frame text** is wire 2 and is not readable by 0.2 or rc.3
+receivers. Leave `frameText` empty for a mixed-version deployment, or update
+both devices.
 
 For a mixed-version deployment, opt down to the 0.2 input cap so every transfer
 you produce stays readable by the older device:

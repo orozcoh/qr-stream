@@ -42,6 +42,9 @@ export function isQrStreamError(value: unknown): value is QrStreamError;
 export const MAX_DECODED_BYTES: number;
 
 // @public
+export const MAX_FRAME_TEXT_BYTES = 100;
+
+// @public
 export const MAX_INPUT_BYTES: number;
 
 // @public
@@ -130,6 +133,7 @@ export interface QrStreamWriter {
     encrypted: boolean;
     // (undocumented)
     flags: number;
+    frameText: string;
     k: number;
     // (undocumented)
     meta: StreamMeta;
@@ -142,6 +146,7 @@ export interface QrStreamWriter {
     sessionId: number;
     version: number;
     wireBytes: number;
+    wireVersion: 1 | 2;
 }
 
 // @public
@@ -176,6 +181,7 @@ export interface TransferLimits {
 export interface WriterOptions {
     // (undocumented)
     filename: string;
+    frameText?: string;
     limits?: TransferLimits;
     passphrase?: string;
     // (undocumented)
