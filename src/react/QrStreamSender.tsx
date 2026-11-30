@@ -3,6 +3,7 @@ import { DEFAULT_MAX_GIF_BYTES } from '../browser/gif-support.js';
 import type { GifArt } from '../browser/gif.js';
 import { estimateTransferSeconds, quantizeFps, renderQrStream, type RenderController } from '../browser/render.js';
 import { QrStreamError, RenderError } from '../core/errors.js';
+import { truncateUtf8 } from '../core/text.js';
 import { MAX_FRAME_TEXT_BYTES, MAX_INPUT_BYTES, PRESETS, type PresetName, type TransferLimits } from '../core/types.js';
 import type { QrStreamWriter } from '../core/writer.js';
 import type { ArtRasterOptions } from '../qr/art.js';
@@ -89,8 +90,9 @@ export interface QrStreamSenderProps {
   limits?: TransferLimits;
   /**
    * Optional public text carried at the start of every frame, so a generic QR
-   * scanner shows prose before the binary. Initial value only; the packaged
-   * sender renders its own input. Empty keeps the wire 1 layout.
+   * scanner shows prose before the binary. Initial value; the packaged sender
+   * renders its own input, and a later prop change replaces the field. Empty
+   * keeps the wire 1 layout.
    */
   frameText?: string;
   /** Called when the stream starts or stops, for embedding apps. */
@@ -165,6 +167,7 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
   const passphraseId = useId();
   const gifHintId = useId();
   const frameTextId = useId();
+  const frameTextHintId = useId();
 
   const artConfig = art === undefined || art === false ? null : art === true ? {} : art;
   const artEnabled = artConfig !== null;
@@ -686,9 +689,14 @@ export const QrStreamSender = forwardRef<QrStreamSenderHandle, QrStreamSenderPro
               value={frameText}
               maxLength={MAX_FRAME_TEXT_BYTES}
               autoComplete="off"
-              onChange={(event) => setFrameText(event.target.value)}
+              aria-describedby={frameTextHintId}
+              onChange={(event) =>
+                setFrameText(new TextDecoder().decode(truncateUtf8(event.target.value, MAX_FRAME_TEXT_BYTES)))
+              }
             />
-            <span className="qrs__hint">{text.frameTextHint}</span>
+            <span id={frameTextHintId} className="qrs__hint">
+              {text.frameTextHint}
+            </span>
           </div>
 
           <div className="qrs__field">

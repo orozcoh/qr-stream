@@ -647,6 +647,18 @@ test('every form control is associated with a non-empty label', async () => {
   }
 });
 
+test('the public message input truncates to 100 UTF-8 bytes', async () => {
+  const view = await render(createElement(QrStreamSender, {}));
+  const input = view.querySelector('input[type="text"]') as HTMLInputElement;
+
+  await act(async () => {
+    await userEvent.type(input, 'é'.repeat(60));
+  });
+
+  expect(input.value).toBe('é'.repeat(50));
+  expect(new TextEncoder().encode(input.value).length).toBe(100);
+});
+
 test('every button and the QR canvas has an accessible name', async () => {
   h.writer.writer = { k: 40 };
   const sender = await render(createElement(QrStreamSender, {}));
