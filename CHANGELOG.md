@@ -13,6 +13,8 @@
   GIF loops without an art discontinuity.
 - Plain frames use a two-colour palette; art quantizes to 256 colours. The wire
   format and receiver are unchanged.
+- The demo's Send panel can download an 8-second preview loop or a full-transfer
+  GIF using the sender's current art and settings.
 
 ## 1.0.0-rc.3 — 2026-11-29
 

@@ -19,12 +19,16 @@ export type { PresetName, ReaderLimits, TransferLimits } from '../core/types.js'
 export type { QrStreamWriter } from '../core/writer.js';
 export type { CameraCapabilities, CameraDevice, CameraDiagnostics } from '../browser/camera.js';
 export type { FrameDecoder } from '../browser/decoder.js';
+export type { GifArt } from '../browser/gif.js';
+export type { ArtFrame, ArtRasterOptions, ArtSource } from '../qr/art.js';
 export { DownloadControl, type DownloadControlProps } from './DownloadControl.js';
 export { ErrorText, type ErrorTextProps } from './ErrorText.js';
 export {
   QrStreamSender,
   type QrStreamArtSettings,
+  type QrStreamExportSnapshot,
   type QrStreamSenderArtOptions,
+  type QrStreamSenderHandle,
   type QrStreamSenderProps,
 } from './QrStreamSender.js';
 export { QrStreamReceiver, type QrStreamReceiverProps } from './QrStreamReceiver.js';
