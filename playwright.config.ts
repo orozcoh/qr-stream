@@ -27,6 +27,7 @@ export default defineConfig({
     // A fractional device pixel ratio would make the QR raster non-integer and
     // is exactly the blur the renderer works to avoid.
     deviceScaleFactor: 1,
+    acceptDownloads: true,
     permissions: ['camera'],
     trace: 'on-first-retry',
     launchOptions: {

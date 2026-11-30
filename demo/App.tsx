@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import zxingUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
+import { GifExport } from './GifExport';
 import { createZXingDecoder } from '@orozcoh/qr-stream/browser/zxing';
-import { QrStreamReceiver, QrStreamSender } from '@orozcoh/qr-stream/react';
+import { QrStreamReceiver, QrStreamSender, type QrStreamSenderHandle } from '@orozcoh/qr-stream/react';
 
 // Stable identity: a new factory every render would restart the camera.
 const zxingDecoder = () => createZXingDecoder({ wasmUrl: zxingUrl });
@@ -37,6 +38,7 @@ function Modal({ onClose, children }: { onClose(): void; children: ReactNode }) 
 
 export function App() {
   const [panel, setPanel] = useState<Panel | null>(null);
+  const senderRef = useRef<QrStreamSenderHandle | null>(null);
 
   return (
     <main className="app">
@@ -57,7 +59,8 @@ export function App() {
       {/* Mounted only while open: unmounting the receiver also stops the camera. */}
       {panel === 'send' ? (
         <Modal onClose={() => setPanel(null)}>
-          <QrStreamSender art />
+          <QrStreamSender ref={senderRef} art />
+          <GifExport senderRef={senderRef} />
         </Modal>
       ) : null}
 
