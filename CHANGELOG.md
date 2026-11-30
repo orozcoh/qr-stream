@@ -20,6 +20,8 @@ older receiver compatibility promise.
 - The text is public and unauthenticated: outside the GCM AAD and the payload
   SHA-256. Hosts must present it as a label, not a trusted instruction.
 - The wire layout is documented in `docs/wire-format.md`.
+- The core bundle is 202 B larger gzipped (6.2 kB); the size budget moves from
+  6 kB to 6.5 kB.
 
 ### GIF export
 
