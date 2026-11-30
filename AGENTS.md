@@ -108,6 +108,10 @@ const result = await encodeQrStreamGif({
 const blob = new Blob([result.bytes], { type: 'image/gif' });
 ```
 
+The demo uses the sender's imperative `createExportSnapshot()` handle to export
+the current writer, art, fps, and mapping settings; see `demo/GifExport.tsx`.
+It offers an 8-second preview loop and a full-transfer mode.
+
 ## Pitfalls
 
 - **Camera needs a secure context.** Load over HTTPS or `localhost` once before
