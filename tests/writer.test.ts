@@ -166,4 +166,51 @@ describe('createQrStreamWriter', () => {
     expect(sealed.meta.salt?.length).toBe(16);
     expect(sealed.meta.nonce?.length).toBe(12);
   });
+
+  test('no frame text keeps wire 1 and the current block sizes', async () => {
+    const expected: Record<string, number> = { fast: 838, balanced: 1253, dense: 1712, extreme: 2933 };
+    for (const preset of Object.keys(PRESETS) as (keyof typeof PRESETS)[]) {
+      const writer = await createQrStreamWriter(new Uint8Array(100), { filename: 'a.json', preset });
+      expect(writer.wireVersion).toBe(1);
+      expect(writer.frameText).toBe('');
+      expect(writer.blockSize).toBe(expected[preset]);
+    }
+  });
+
+  test('frame text selects wire 2 and shrinks the block by text + NUL', async () => {
+    const writer = await createQrStreamWriter(new Uint8Array(100), {
+      filename: 'a.json',
+      preset: 'fast',
+      frameText: 'hello',
+    });
+    expect(writer.wireVersion).toBe(2);
+    expect(writer.frameText).toBe('hello');
+    expect(writer.blockSize).toBe(838 - 6);
+
+    const [first] = await take(writer.packets(), 1);
+    const packet = decodePacket(first as Uint8Array);
+    expect(packet?.version).toBe(2);
+    expect(new TextDecoder().decode(packet?.frameText)).toBe('hello');
+    expect(packet?.payload.length).toBe(writer.blockSize);
+  });
+
+  test('100 bytes of frame text still fits the fast preset', async () => {
+    const writer = await createQrStreamWriter(new Uint8Array(100), {
+      filename: 'a.json',
+      preset: 'fast',
+      frameText: 'a'.repeat(100),
+    });
+    expect(writer.wireVersion).toBe(2);
+    expect(writer.blockSize).toBe(737);
+  });
+
+  test('frame text is normalized and truncated before it reaches the packet', async () => {
+    const writer = await createQrStreamWriter(new Uint8Array(100), {
+      filename: 'a.json',
+      preset: 'fast',
+      frameText: `  bad\u0000text ${'é'.repeat(60)}  `,
+    });
+    expect(writer.frameText).toContain('bad text');
+    expect(new TextEncoder().encode(writer.frameText).length).toBeLessThanOrEqual(100);
+  });
 });
