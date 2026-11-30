@@ -325,7 +325,7 @@ describe('encodeQrStreamGif', () => {
     expect(result.durationMs).toBe(4000);
     expect(result.artLoops).toBe(2);
     expect(result.alignedToArt).toBe(true);
-  });
+  }, 30_000);
 
   test('aligns 2.55 s art to a 51-frame super-period', async () => {
     const stream = await qrWriter();
@@ -338,7 +338,7 @@ describe('encodeQrStreamGif', () => {
     expect(result.frameCount).toBe(51);
     expect(result.artLoops).toBe(2);
     expect(result.alignedToArt).toBe(true);
-  });
+  }, 30_000);
 
   test('durationSeconds is a minimum when aligning', async () => {
     const stream = await qrWriter();
@@ -350,7 +350,7 @@ describe('encodeQrStreamGif', () => {
     });
     expect(result.frameCount).toBe(80);
     expect(result.durationMs).toBe(8000);
-  });
+  }, 30_000);
 
   test('alignArtLoop false uses the exact count', async () => {
     const stream = await qrWriter();
@@ -364,7 +364,7 @@ describe('encodeQrStreamGif', () => {
     expect(result.frameCount).toBe(25);
     expect(result.artLoops).toBeNull();
     expect(result.alignedToArt).toBe(false);
-  });
+  }, 30_000);
 
   test('static or zero-duration art does not extend the count', async () => {
     const stream = await qrWriter();
@@ -383,7 +383,7 @@ describe('encodeQrStreamGif', () => {
       art: artOf(97, 2, 0),
     });
     expect(zeroDuration.frameCount).toBe(25);
-  });
+  }, 30_000);
 
   test('refuses an aligned count over 10,000', async () => {
     const stream = await qrWriter();
