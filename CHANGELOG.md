@@ -21,7 +21,8 @@ older receiver compatibility promise.
   SHA-256. Hosts must present it as a label, not a trusted instruction.
 - The wire layout is documented in `docs/wire-format.md`.
 - The core bundle is about 6.3 kB gzipped, 202 B over the old 6 kB limit; the
-  size budget moves to 6.5 kB.
+  size budget moves to 6.5 kB. The `/qr` entry is 65 B over its old 10 kB limit;
+  that budget moves to 10.2 kB.
 
 ### GIF export
 

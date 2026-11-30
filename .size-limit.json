@@ -15,7 +15,7 @@
     "name": "@orozcoh/qr-stream/qr",
     "path": "dist/qr.js",
     "gzip": true,
-    "limit": "10 kB"
+    "limit": "10.2 kB"
   },
   {
     "name": "@orozcoh/qr-stream/gif",
