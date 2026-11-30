@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { GifReader } from 'omggif';
-import { describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { createZXingDecoder } from '../src/browser/decoders/zxing.js';
+import { decodePacket } from '../src/core/packet.js';
+import { createQrStreamWriter } from '../src/core/writer.js';
+import type { ArtSource } from '../src/qr/art.js';
 import type { GifFrame } from '../src/gif-export.js';
-import { encodeGif } from '../src/gif-export.js';
+import { encodeGif, encodeQrStreamGif } from '../src/gif-export.js';
 
 function solidFrame(color: readonly [number, number, number], width = 2, height = 2, delayMs = 100): GifFrame {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -35,6 +41,107 @@ const bw = [
   [0, 0, 0],
   [255, 255, 255],
 ] as const;
+
+const require = createRequire(import.meta.url);
+let decoder: Awaited<ReturnType<typeof createZXingDecoder>>;
+
+beforeAll(async () => {
+  const wasm = readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm'));
+  vi.stubGlobal('fetch', async () => new Response(wasm, { headers: { 'content-type': 'application/wasm' } }));
+  decoder = await createZXingDecoder({ wasmUrl: 'https://test.invalid/zxing_reader.wasm' });
+});
+
+afterAll(() => vi.unstubAllGlobals());
+
+async function qrWriter(payload = '{"gif":true}') {
+  return createQrStreamWriter(new TextEncoder().encode(payload), {
+    filename: 'gif.json',
+    preset: 'fast',
+    sessionId: 12345,
+  });
+}
+
+function artOf(size: number, frameCount = 2, durationMs = 1000): ArtSource {
+  const palette: (readonly [number, number, number])[] = [
+    [255, 0, 0],
+    [0, 0, 255],
+    [0, 255, 0],
+  ];
+  const frames = Array.from({ length: frameCount }, (_, index) => {
+    const color = palette[index % palette.length] as readonly [number, number, number];
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let pixel = 0; pixel < size * size; pixel += 1) {
+      data[pixel * 4] = color[0];
+      data[pixel * 4 + 1] = color[1];
+      data[pixel * 4 + 2] = color[2];
+      data[pixel * 4 + 3] = 255;
+    }
+    return data;
+  });
+
+  return {
+    size,
+    frameCount,
+    durationMs,
+    frameIndexAt: (elapsedMs) => (durationMs > 0 ? Math.floor(elapsedMs / durationMs) % frameCount : 0),
+    frameAt: (index) => {
+      const data = frames[index];
+      if (data === undefined) throw new Error(`unexpected art frame ${index}`);
+      return { data };
+    },
+  };
+}
+
+function gradientArt(size: number): ArtSource {
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const offset = (y * size + x) * 4;
+      data[offset] = Math.round((x / (size - 1)) * 255);
+      data[offset + 1] = Math.round((y / (size - 1)) * 255);
+      data[offset + 2] = 96;
+      data[offset + 3] = 255;
+    }
+  }
+
+  return {
+    size,
+    frameCount: 1,
+    durationMs: 0,
+    frameIndexAt: () => 0,
+    frameAt: () => ({ data }),
+  };
+}
+
+async function expectedPackets(count: number): Promise<Uint8Array[]> {
+  const stream = await qrWriter();
+  const packets: Uint8Array[] = [];
+  const iterator = stream.packets();
+  for (let index = 0; index < count; index += 1) {
+    const { value } = await iterator.next();
+    if (value === undefined) throw new Error('writer produced no packet');
+    packets.push(value);
+  }
+  return packets;
+}
+
+async function decodePackets(bytes: Uint8Array, expected: Uint8Array[]): Promise<void> {
+  const decoded = decodeGif(bytes);
+  expect(decoded.reader.numFrames()).toBe(expected.length);
+
+  for (let index = 0; index < expected.length; index += 1) {
+    const frame = decoded.frames[index];
+    if (frame === undefined) throw new Error(`missing GIF frame ${index}`);
+    const packet = await decoder.decode({
+      data: frame.rgba,
+      width: decoded.reader.width,
+      height: decoded.reader.height,
+    } as unknown as ImageData);
+    expect(packet, `GIF frame ${index} did not decode`).not.toBeNull();
+    expect(Array.from(packet as Uint8Array)).toEqual(Array.from(expected[index] as Uint8Array));
+    expect(decodePacket(packet as Uint8Array)).not.toBeNull();
+  }
+}
 
 describe('encodeGif', () => {
   test('encodes exact two-colour frames, delay, size, and loop', async () => {
@@ -182,5 +289,154 @@ describe('encodeGif', () => {
     });
     const decoded = decodeGif(result.bytes).frames[0];
     expect(Array.from(decoded?.rgba ?? [])).toEqual(Array.from(view));
+  });
+});
+
+describe('encodeQrStreamGif', () => {
+  test('encodes a QR stream with the default 1.75 × K frame count', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({ writer: stream, scale: 4, fps: 10 });
+    expect(result.frameCount).toBe(Math.ceil(1.75 * stream.k));
+  });
+
+  test('durationSeconds derives frames from fps', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({ writer: stream, durationSeconds: 0.5, fps: 10 });
+    expect(result.frameCount).toBe(5);
+    expect(result.durationMs).toBe(500);
+  });
+
+  test('rejects frames and durationSeconds together', async () => {
+    const stream = await qrWriter();
+    await expect(encodeQrStreamGif({ writer: stream, frames: 5, durationSeconds: 0.5 })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
+  });
+
+  test('aligns 2 s art at 10 fps to 20-frame periods', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      frames: 25,
+      fps: 10,
+      art: artOf(97, 2, 2000),
+    });
+    expect(result.frameCount).toBe(40);
+    expect(result.durationMs).toBe(4000);
+    expect(result.artLoops).toBe(2);
+    expect(result.alignedToArt).toBe(true);
+  });
+
+  test('aligns 2.55 s art to a 51-frame super-period', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      frames: 50,
+      fps: 10,
+      art: artOf(97, 2, 2550),
+    });
+    expect(result.frameCount).toBe(51);
+    expect(result.artLoops).toBe(2);
+    expect(result.alignedToArt).toBe(true);
+  });
+
+  test('durationSeconds is a minimum when aligning', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      durationSeconds: 7,
+      fps: 10,
+      art: artOf(97, 2, 2000),
+    });
+    expect(result.frameCount).toBe(80);
+    expect(result.durationMs).toBe(8000);
+  });
+
+  test('alignArtLoop false uses the exact count', async () => {
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      frames: 25,
+      fps: 10,
+      art: artOf(97, 2, 2000),
+      alignArtLoop: false,
+    });
+    expect(result.frameCount).toBe(25);
+    expect(result.artLoops).toBeNull();
+    expect(result.alignedToArt).toBe(false);
+  });
+
+  test('static or zero-duration art does not extend the count', async () => {
+    const stream = await qrWriter();
+    const staticResult = await encodeQrStreamGif({
+      writer: stream,
+      frames: 25,
+      fps: 10,
+      art: artOf(97, 1, 1000),
+    });
+    expect(staticResult.frameCount).toBe(25);
+
+    const zeroDuration = await encodeQrStreamGif({
+      writer: stream,
+      frames: 25,
+      fps: 10,
+      art: artOf(97, 2, 0),
+    });
+    expect(zeroDuration.frameCount).toBe(25);
+  });
+
+  test('refuses an aligned count over 10,000', async () => {
+    const stream = await qrWriter();
+    await expect(
+      encodeQrStreamGif({
+        writer: stream,
+        frames: 9_999,
+        fps: 10,
+        art: artOf(97, 2, 3000),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  });
+
+  test('rejects invalid durationSeconds and frames', async () => {
+    const stream = await qrWriter();
+    for (const options of [
+      { durationSeconds: 0 },
+      { durationSeconds: -1 },
+      { durationSeconds: Infinity },
+      { frames: 0 },
+      { frames: 10_001 },
+    ]) {
+      await expect(encodeQrStreamGif({ writer: stream, ...options })).rejects.toMatchObject({
+        code: 'INVALID_ARGUMENT',
+      });
+    }
+  });
+
+  test('rejects a maxFrames cap below the request', async () => {
+    const stream = await qrWriter();
+    await expect(encodeQrStreamGif({ writer: stream, frames: 25, maxFrames: 10 })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
+  });
+
+  test('decodes plain GIF frames back to packets', async () => {
+    const expected = await expectedPackets(3);
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({ writer: stream, frames: 3, fps: 10, scale: 4 });
+    await decodePackets(result.bytes, expected);
+  });
+
+  test('decodes art GIF frames at clamp 0.4', async () => {
+    const expected = await expectedPackets(3);
+    const stream = await qrWriter();
+    const result = await encodeQrStreamGif({
+      writer: stream,
+      frames: 3,
+      fps: 10,
+      scale: 4,
+      art: gradientArt(97),
+      artOptions: { maxDarkLuma: 0.4, duotone: true, keepFunctionPatternsBlack: true },
+    });
+    await decodePackets(result.bytes, expected);
   });
 });

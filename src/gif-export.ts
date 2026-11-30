@@ -1,5 +1,9 @@
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
 import { QrStreamError } from './core/errors.js';
+import type { ArtSource } from './qr/art.js';
+import { createQrStreamFrames, quantizeFrameDelay, type QrStreamFramesOptions } from './qr/frames.js';
+
+export type { QrStreamFrame, QrStreamFramesOptions } from './qr/frames.js';
 
 const DEFAULT_MAX_COLORS = 256;
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
@@ -37,6 +41,21 @@ export interface GifResult {
   frameCount: number;
   durationMs: number;
   loop: boolean;
+}
+
+export interface QrStreamGifResult extends GifResult {
+  /** Whole art loops in the export, or null when there is no animated art
+   *  or alignment was disabled. */
+  artLoops: number | null;
+  /** True when the frame count was extended to a whole art period. */
+  alignedToArt: boolean;
+}
+
+export interface QrStreamGifOptions extends QrStreamFramesOptions, GifOptions {
+  /** Alternative to frames; throws if both are set. */
+  durationSeconds?: number;
+  /** Default true. False uses the exact frame count and hard-cuts the art. */
+  alignArtLoop?: boolean;
 }
 
 function invalid(message: string): QrStreamError {
@@ -185,4 +204,124 @@ export async function encodeGif(frames: AsyncIterable<GifFrame>, options: GifOpt
       recovery: 'retry',
     });
   }
+}
+
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
+}
+
+function alignFrameCount(
+  requested: number,
+  art: ArtSource,
+  delayMs: number,
+): { frames: number; artLoops: number | null } {
+  if (art.frameCount <= 1 || !Number.isFinite(art.durationMs) || art.durationMs <= 0) {
+    return { frames: requested, artLoops: null };
+  }
+
+  const delayTicks = Math.max(1, Math.round(delayMs / 10));
+  const artTicks = Math.round(art.durationMs / 10);
+  if (artTicks <= 0) return { frames: requested, artLoops: null };
+
+  const period = artTicks / gcd(delayTicks, artTicks);
+  const frames = Math.ceil(requested / period) * period;
+  return { frames, artLoops: (frames * delayTicks) / artTicks };
+}
+
+/**
+ * Encode a QR stream as a GIF, optionally using animated art.
+ *
+ * `durationSeconds` and `frames` are minimums when `alignArtLoop` is true: the
+ * frame count is extended to the next whole art period so the GIF loops without
+ * an art discontinuity. The result reports the effective frame count and loops.
+ */
+export async function encodeQrStreamGif(options: QrStreamGifOptions): Promise<QrStreamGifResult> {
+  const { writer, art, artOptions, frames, durationSeconds, alignArtLoop = true, palette, signal } = options;
+  const fps = options.fps ?? 10;
+  const delayMs = quantizeFrameDelay(fps);
+  const maxFrames = resolveInteger('maxFrames', options.maxFrames, DEFAULT_MAX_FRAMES, 1, DEFAULT_MAX_FRAMES);
+
+  if (frames !== undefined && durationSeconds !== undefined) {
+    throw invalid('provide either frames or durationSeconds, not both');
+  }
+
+  let requested: number;
+  if (frames !== undefined) {
+    requested = resolveInteger('frames', frames, frames, 1, DEFAULT_MAX_FRAMES);
+  } else if (durationSeconds !== undefined) {
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+      throw invalid(`durationSeconds must be a positive finite number, got ${durationSeconds}`);
+    }
+    requested = Math.round((durationSeconds * 1000) / delayMs);
+    if (requested < 1 || requested > DEFAULT_MAX_FRAMES) {
+      throw invalid(`durationSeconds resolves to ${requested} frames; expected 1 to ${DEFAULT_MAX_FRAMES}`);
+    }
+  } else {
+    requested = Math.ceil(1.75 * writer.k);
+  }
+
+  const alignment =
+    alignArtLoop && art !== undefined
+      ? alignFrameCount(requested, art, delayMs)
+      : { frames: requested, artLoops: null };
+
+  if (alignment.frames > maxFrames || alignment.frames > DEFAULT_MAX_FRAMES) {
+    throw new QrStreamError(
+      'INVALID_ARGUMENT',
+      `aligned frame count ${alignment.frames} exceeds the ${maxFrames}-frame limit`,
+      { details: { requested, aligned: alignment.frames, maxFrames } },
+    );
+  }
+
+  const plainPalette =
+    art === undefined && palette === undefined
+      ? ([
+          [0, 0, 0],
+          [255, 255, 255],
+        ] as const)
+      : palette;
+  const userProgress = options.onProgress;
+  const onProgress =
+    userProgress === undefined
+      ? undefined
+      : (progress: GifProgress): void => {
+          userProgress({ ...progress, total: alignment.frames });
+        };
+
+  const qrFrames = createQrStreamFrames({
+    writer,
+    frames: alignment.frames,
+    fps,
+    scale: options.scale ?? 4,
+    quietZone: options.quietZone ?? 4,
+    ...(art === undefined ? {} : { art }),
+    ...(art === undefined || artOptions === undefined ? {} : { artOptions }),
+    ...(signal === undefined ? {} : { signal }),
+  });
+  const gifFrames = (async function* (): AsyncGenerator<GifFrame> {
+    for await (const frame of qrFrames) {
+      yield {
+        data: frame.image.data,
+        width: frame.image.width,
+        height: frame.image.height,
+        delayMs: frame.delayMs,
+      };
+    }
+  })();
+
+  const result = await encodeGif(gifFrames, {
+    ...(options.loop === undefined ? {} : { loop: options.loop }),
+    ...(plainPalette === undefined ? {} : { palette: plainPalette }),
+    ...(options.maxColors === undefined ? {} : { maxColors: options.maxColors }),
+    ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
+    maxFrames: alignment.frames,
+    ...(signal === undefined ? {} : { signal }),
+    ...(onProgress === undefined ? {} : { onProgress }),
+  });
+
+  return {
+    ...result,
+    artLoops: alignment.artLoops,
+    alignedToArt: alignment.frames !== requested,
+  };
 }
