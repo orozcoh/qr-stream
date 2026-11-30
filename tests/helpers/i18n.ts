@@ -100,8 +100,6 @@ export const STATE_KEYS = [
   'fileTooLarge',
   'cameraUnavailable',
   'tryAgain',
-  'switchCamera',
-  'switching',
   'camera',
   'zoom',
   'stale',

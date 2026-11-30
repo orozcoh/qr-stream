@@ -67,7 +67,6 @@ export function QrStreamReceiver({
     devices,
     activeId,
     select,
-    cycle,
     rescan,
     start,
     switching,
@@ -128,7 +127,6 @@ export function QrStreamReceiver({
       ? 0
       : Math.min(99, Math.round((progress.received / progress.k) * 100));
   const showCameraPicker = cameraControls === 'always' || (cameraControls === 'auto' && devices.length > 1);
-  const showSwitch = cameraControls !== 'hidden' && devices.length > 1;
 
   return (
     <div className={className ? `qrs ${className}` : 'qrs'}>
@@ -142,17 +140,6 @@ export function QrStreamReceiver({
       {cameraError && CAMERA_RETRY_RECOVERIES.has(cameraError.recovery) ? (
         <button type="button" className="qrs__button" onClick={() => void start()}>
           {text.tryAgain}
-        </button>
-      ) : null}
-
-      {showSwitch ? (
-        <button
-          type="button"
-          className="qrs__button qrs__button--ghost"
-          onClick={() => void cycle()}
-          disabled={switching}
-        >
-          {switching ? text.switching : text.switchCamera}
         </button>
       ) : null}
 
@@ -228,7 +215,7 @@ export function QrStreamReceiver({
           </p>
         ) : null}
         <div className="qrs__field">
-          <label className="qrs__label" htmlFor={unlockId}>
+          <label className="qrs__sr-only" htmlFor={unlockId}>
             {text.passphraseLabel}
           </label>
           <input

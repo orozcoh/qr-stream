@@ -46,6 +46,14 @@ older receiver compatibility promise.
 - `useQrStreamReader` exposes `needsPassphrase` so headless hosts can match the
   packaged receiver's behavior.
 
+### UI copy
+
+- The receiver password field drops its visible title; the placeholder is now
+  `Passphrase (optional)`. The label stays visually hidden for screen readers.
+- The receiver's redundant **Switch camera** button is removed; the camera
+  picker handles switching.
+- The art checkboxes are now simply **Duotone** and **Black tracking patterns**.
+
 ### Demo polish
 
 - New `pnpm preview:tailscale` starts the built demo and exposes it over HTTPS

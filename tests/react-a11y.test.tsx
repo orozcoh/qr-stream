@@ -147,7 +147,7 @@ test('always renders the optional password field without a warning', async () =>
 
   const input = view.querySelector('input[type="password"]');
   expect(input).not.toBeNull();
-  expect(input?.getAttribute('placeholder')).toBe('optional');
+  expect(input?.getAttribute('placeholder')).toBe('Passphrase (optional)');
   expect(view.querySelector('[role="alert"]')).toBeNull();
   expect(view.textContent).toContain('Unlock');
 });
@@ -334,7 +334,7 @@ test('an oversized file renders the sentinel notice', async () => {
   expectNoDefaultCopy(view.innerHTML);
 });
 
-test('the receiver renders sentinel camera, switch, and zoom copy', async () => {
+test('the receiver renders sentinel camera, zoom, and rescan copy', async () => {
   h.camera.devices = [device('cam1', 'Back camera'), device('cam2', 'Front camera')];
   h.camera.activeId = 'cam1';
   h.camera.zoom = { min: 1, max: 4, step: 0.1 };
@@ -342,12 +342,12 @@ test('the receiver renders sentinel camera, switch, and zoom copy', async () => 
   const strings = sentinelStrings();
 
   const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder, strings }));
-  expectSentinels(view.innerHTML, ['camera', 'switchCamera', 'zoom']);
+  expectSentinels(view.innerHTML, ['camera', 'zoom', 'rescan']);
   expectNoDefaultCopy(view.innerHTML);
 
   h.camera.switching = true;
   const switching = await render(createElement(QrStreamReceiver, { decoder: stubDecoder, strings }));
-  expectSentinels(switching.innerHTML, ['switching', 'scanning']);
+  expectSentinels(switching.innerHTML, ['scanning']);
   expectNoDefaultCopy(switching.innerHTML);
 });
 
@@ -605,8 +605,7 @@ test('keyboard: receiver camera, zoom, and unlock controls are reachable in DOM 
   h.reader.error = new WrongKeyError();
   await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
 
-  expect(await tabOrder(7)).toEqual([
-    'button:Switch camera',
+  expect(await tabOrder(6)).toEqual([
     'select:Camera',
     'input:Zoom — 2.0×',
     'input:Passphrase',

@@ -121,10 +121,12 @@ small filename underneath.
 
 ## Receiver password
 
-The receiver always renders the password field with an `optional` placeholder.
-`useQrStreamReader` exposes `needsPassphrase`; an encrypted transfer shows
-“Enter file password”, and a wrong attempt adds `wrongKey` without hiding the
-field. Call `retryKey(nextPassphrase)` to try again.
+The receiver always renders the password field with a `Passphrase (optional)`
+placeholder. The visible title is gone; the label is visually hidden so screen
+readers still name the field. `useQrStreamReader` exposes `needsPassphrase`; an
+encrypted transfer shows “Enter file password”, and a wrong attempt adds
+`wrongKey` without hiding the field. Call `retryKey(nextPassphrase)` to try
+again.
 
 ## Pitfalls
 

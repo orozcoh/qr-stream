@@ -59,8 +59,6 @@ export interface QrStreamStrings {
   cameraUnavailable: string;
   /** Retry action for a camera failure the host can recover from. */
   tryAgain: string;
-  switchCamera: string;
-  switching: string;
   camera: string;
   zoom: string;
   stale: string;
@@ -103,7 +101,7 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   passphrase: 'Passphrase',
   optional: '— optional',
   passphraseHint: 'say it aloud, type it on both devices',
-  passphraseInput: 'optional',
+  passphraseInput: 'Passphrase (optional)',
   enterPassword: 'Enter file password',
   accepts: '— {types}',
   selectFile: 'Choose file',
@@ -121,13 +119,11 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   artTruncated: 'Using the first {frames} frames.',
   artClamp: 'Dark clamp — {percent}%',
   artRisky: 'risky',
-  artDuotone: 'Duotone light modules',
-  artKeepPatterns: 'Keep finder & timing patterns black',
+  artDuotone: 'Duotone',
+  artKeepPatterns: 'Black tracking patterns',
   cameraPreview: 'Camera preview',
   cameraUnavailable: 'Camera unavailable',
   tryAgain: 'Try again',
-  switchCamera: 'Switch camera',
-  switching: 'Switching…',
   camera: 'Camera',
   zoom: 'Zoom — {value}×',
   stale: 'A different transfer is being sent. This one cannot finish from it.',

@@ -357,10 +357,6 @@ export interface QrStreamStrings {
     // (undocumented)
     stopToChange: string;
     // (undocumented)
-    switchCamera: string;
-    // (undocumented)
-    switching: string;
-    // (undocumented)
     switchToNew: string;
     // (undocumented)
     tableFacing: string;
