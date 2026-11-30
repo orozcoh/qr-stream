@@ -69,4 +69,39 @@ describe('packet codec', () => {
   test('magic identifies the stream format', () => {
     expect(MAGIC).toBe(0x5153);
   });
+
+  test('round-trips a wire 2 packet and its text', () => {
+    const frameText = new TextEncoder().encode('QR Stream transfer — open the app');
+    const packet = sample({ version: 2, frameText });
+    const decoded = decodePacket(encodePacket(packet));
+    expect(decoded?.version).toBe(2);
+    expect(decoded?.frameText).toEqual(frameText);
+    expect(decoded?.payload).toEqual(packet.payload);
+  });
+
+  test('a wire 2 packet with 100 bytes of text round-trips', () => {
+    const frameText = new Uint8Array(100).fill(0x41);
+    expect(decodePacket(encodePacket(sample({ version: 2, frameText })))?.frameText).toEqual(frameText);
+  });
+
+  test('text starting with QS is not mistaken for wire 1', () => {
+    const frameText = new TextEncoder().encode('QS is fine');
+    expect(decodePacket(encodePacket(sample({ version: 2, frameText })))?.frameText).toEqual(frameText);
+  });
+
+  test('a flipped text byte fails the CRC', () => {
+    const frameText = new TextEncoder().encode('QR Stream transfer');
+    const bytes = encodePacket(sample({ version: 2, frameText }));
+    bytes[2] = (bytes[2] ?? 0) ^ 0x01;
+    expect(decodePacket(bytes)).toBeNull();
+  });
+
+  test('more than 100 bytes of text is rejected by the encoder', () => {
+    expect(() => encodePacket(sample({ version: 2, frameText: new Uint8Array(101) }))).toThrow();
+  });
+
+  test('a wire 2 frame with a NUL at offset 0 is rejected', () => {
+    const bytes = encodePacket(sample({ version: 2, frameText: new Uint8Array([0]) }));
+    expect(decodePacket(bytes)).toBeNull();
+  });
 });

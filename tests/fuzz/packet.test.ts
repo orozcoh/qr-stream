@@ -72,6 +72,24 @@ describe('packet decoding fuzz', () => {
     );
   });
 
+  test('wire 2 never throws and round-trips its text', () => {
+    fc.assert(
+      fc.property(
+        packetFields,
+        fc
+          .uint8Array({ minLength: 1, maxLength: 100 })
+          // NUL is the terminator; normalizeFrameText strips it, so it never
+          // reaches the codec as frame text.
+          .filter((bytes) => !bytes.includes(0)),
+        (packet, frameText) => {
+          const decoded = decodePacket(encodePacket({ ...packet, version: 2, frameText }));
+          expect(decoded?.frameText).toEqual(frameText);
+          expect(decoded?.payload).toEqual(packet.payload);
+        },
+      ),
+    );
+  });
+
   test('decodes correctly when the input has a non-zero byte offset', () => {
     fc.assert(
       fc.property(packetFields, fc.nat({ max: 32 }), (packet, padding) => {
