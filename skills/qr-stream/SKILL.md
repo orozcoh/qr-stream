@@ -52,10 +52,10 @@ import { QrStreamSender } from '@orozcoh/qr-stream/react';
 <QrStreamSender accept=".json" frameText="QR Stream transfer — open the app" />
 ```
 
-`frameText` is an optional public label at the start of every frame, so a normal
-QR scanner shows prose before the binary. It is limited to 100 UTF-8 bytes,
-costs payload (about 12% more frames at `fast`), and is not encrypted or
-authenticated. Empty or omitted keeps the wire 1 layout.
+`frameText` is an optional public label at the start of every frame. Scanners
+that render raw bytes show the prose before the binary. It is limited to 100
+UTF-8 bytes, costs payload (about 14% more frames at `fast`), and is not
+encrypted or authenticated. Empty or omitted keeps the wire 1 layout.
 
 Payloads are JSON only. The UI pre-checks the raw cap; the writer enforces the
 wire cap. The receiver completes when the fountain decodes, not when the last

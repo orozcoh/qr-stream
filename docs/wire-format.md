@@ -10,26 +10,30 @@ costs more throughput than a denser code ever buys back.
 
 ## Packet header — 16 bytes
 
+Offsets below are for wire 1. On wire 2 the text and its NUL sit before the
+header, so every offset shifts by `n + 1`.
+
 | Offset | Size | Field | Type | Meaning |
 |---|---|---|---|---|
 | 0 | 2 | `magic` | ASCII | `QS`. Lets the reader reject foreign QR codes instantly. |
-| 2 | 1 | `version` | u8 | Wire format version. Currently `1`. |
+| 2 | 1 | `version` | u8 | Wire layout: `1` without frame text, `2` with it. |
 | 3 | 1 | `flags` | bits | bit0 `gzip`, bit1 `encrypted`. bits 2–7 reserved, must be 0. |
 | 4 | 4 | `sessionId` | u32 | Random per transfer. The reader locks to the first one it sees. |
 | 8 | 2 | `symbolIdx` | u16 | `< K` → source block, sent raw. `>= K` → repair symbol. |
 | 10 | 2 | `K` | u16 | Source block count. Constant for the session. The reader caps it at `MAX_SOURCE_BLOCKS` (1424, the largest a legal 1 MiB stream can produce with a full 100-byte frame text) and rejects a later frame whose `K` disagrees with the first. |
-| 12 | 2 | `blockSize` | u16 | Bytes per block: `qrCapacity(version) − 20`. Constant for the session. The reader caps it at 2933 (the writer's maximum payload), not the raw QR capacity. |
+| 12 | 2 | `blockSize` | u16 | Bytes per block: `qrCapacity(qrVersion) − 20` on wire 1, `qrCapacity(qrVersion) − 21 − n` on wire 2. `qrVersion` is the preset's QR version (20–40), **not** the wire `version` field. Constant for the session. The reader caps it at 2933 (the writer's maximum payload), not the raw QR capacity. |
 | 14 | 2 | `payloadLen` | u16 | Always equals `blockSize`. Source blocks are zero-padded, so every frame is the same size and every symbol is XOR-compatible. |
 | 16 | `blockSize` | `payload` | bytes | Block data, zero-padded to `blockSize`. |
-| 16+N | 4 | `crc32` | u32 | IEEE 802.3 over bytes `0 … 16+N−1`. |
+| 16+N | 4 | `crc32` | u32 | IEEE 802.3 over every byte before the CRC: the header and payload, plus the text and NUL on wire 2. |
 
 `symbolIdx` is sent as `n % 65535`, so an unbounded stream still fits the field.
 By the time it wraps, the transfer has long since completed; a wrapped symbol is
 simply a duplicate the reader ignores.
 
-A frame is rejected unless the magic matches, the total length is exactly
-`HEADER_SIZE + payloadLen + 4`, `payloadLen <= blockSize`, and the CRC matches.
-A rejected frame is an **erasure**, which the fountain code absorbs.
+A frame is rejected unless the magic matches at its layout's offset, the total
+length is exactly `headerOffset + HEADER_SIZE + payloadLen + 4`,
+`payloadLen <= blockSize`, and the CRC matches. A rejected frame is an
+**erasure**, which the fountain code absorbs.
 
 The receiver additionally caps `K` at 1424, caps `blockSize` at 2933, and
 requires `K * blockSize` to fit the 1 MiB payload budget plus metadata. These
@@ -47,18 +51,18 @@ n bytes UTF-8 text ‖ 0x00 ‖ the same 16-byte header ‖ block ‖ crc32
 | Rule | Value |
 |---|---|
 | `n` | 1–100 UTF-8 bytes |
-| `blockSize` | `qrCapacity(version) − 21 − n` |
-| `version` | `2` |
+| `blockSize` | `qrCapacity(qrVersion) − 21 − n` |
+| `version` | `2` (the wire field; `qrVersion` is the preset's QR version) |
 | `payloadLen` | still equals `blockSize` |
 | CRC-32 coverage | text, terminator, header, and payload |
 
 Zero text is **not** version 2. The writer emits the version 1 layout
 byte-for-byte, so a no-text transfer stays readable by every older receiver.
 
-The text is normalized before encoding: controls, bidi overrides, and line
-separators are replaced with spaces, whitespace is collapsed, and the result is
-truncated to 100 bytes on a code-point boundary. A text that is empty after
-normalization selects version 1.
+The text is normalized before encoding: controls, bidi controls, invisible
+format characters, and line separators are replaced with spaces, whitespace is
+collapsed, and the result is truncated to 100 bytes on a code-point boundary. A
+text that is empty after normalization selects version 1.
 
 The reader tries version 1 at offset 0 first. If that fails, it takes the first
 `0x00` at offset `n` (1–100) and requires `QS` at `n + 1`, an exact length, a

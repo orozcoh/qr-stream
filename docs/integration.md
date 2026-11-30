@@ -92,8 +92,8 @@ renderQrStream({ packets: myPackets, version: 25, fps: 10, canvas });
 
 ### Optional public frame text
 
-`frameText` puts a readable label at the start of every frame, so a generic QR
-scanner shows prose before the binary:
+`frameText` puts a readable label at the start of every frame. Scanners that
+render raw bytes show the prose before the binary:
 
 ```ts
 const writer = await createQrStreamWriter(bytes, {
@@ -109,11 +109,12 @@ writer.wireVersion; // 2
 - Empty or omitted keeps the wire 1 layout byte-for-byte, and older receivers
   still read it.
 - 1–100 UTF-8 bytes. Every byte comes out of the payload, not the QR density:
-  at `fast`, a 100-byte label costs about 12% more frames.
+  at `fast`, a 100-byte label costs about 14% more frames.
 - The text is public and unauthenticated. It is outside the passphrase and is
   not covered by AES-GCM or the payload SHA-256. Never put a secret in it.
-- Controls, bidi overrides, and line separators are stripped; the result is
-  truncated on a code-point boundary. ASCII is the safest choice.
+- Controls, bidi controls, invisible format characters, and line separators are
+  replaced with spaces; the result is truncated on a code-point boundary. ASCII
+  is the safest choice.
 - The packaged sender renders an input for it; a host can also set the prop:
 
 ```tsx

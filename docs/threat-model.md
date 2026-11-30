@@ -55,9 +55,10 @@ follows:
   `1..MAX_SOURCE_BLOCKS`, `blockSize` above the writer's maximum frame payload,
   and a declared `k × blockSize` larger than the wire budget plus metadata and
   one block. A tiny frame cannot drive unbounded fountain work.
-- The reader locks `sessionId`, `k`, `blockSize`, and `flags` to the first frame
-  it accepts. A later frame that disagrees is `invalid` or `stale-session`; a
-  frame from another transfer cannot contaminate the current one.
+- The reader locks wire `version`, `sessionId`, `k`, `blockSize`, and `flags` to
+  the first frame it accepts. A later frame that disagrees is `invalid` or
+  `stale-session`; a frame from another transfer or layout cannot contaminate
+  the current one.
 - Metadata parsing is bounds-checked: version, filename length, fixed fields,
   salt/nonce lengths, iteration count, and trailing bytes. Malformed metadata
   becomes `INVALID_METADATA` (`rescan`), not an out-of-bounds read.
@@ -120,8 +121,8 @@ a `download` attribute on a blob URL; it never writes to the filesystem.
 
 ### Frame text
 
-Wire 2 can carry an optional public label at the start of every frame. A
-generic QR scanner shows it before the binary; the receiver app does not need
+Wire 2 can carry an optional public label at the start of every frame. Scanners
+that render raw bytes show it before the binary; the receiver app does not need
 it.
 
 - It is **public**: anyone in the room, any screenshot, and any recording can
@@ -129,9 +130,10 @@ it.
 - It is **unauthenticated**: the frame CRC proves the frame arrived intact, but
   the label is outside the metadata AAD and the payload SHA-256. A screen
   attacker or a reposted recording can change it without breaking decryption.
-- The writer strips controls, bidi overrides, and line separators, then
-  truncates to 100 UTF-8 bytes. That prevents hidden or reordered text inside
-  the label; it does not stop a host from writing a misleading message.
+- The writer replaces controls, bidi controls, invisible format characters, and
+  line separators with spaces, then truncates to 100 UTF-8 bytes. That prevents
+  hidden or reordered text inside the label; it does not stop a host from
+  writing a misleading message.
 - Hosts must present it as a sender-supplied label, not a trusted instruction,
   and must not auto-open links. The library never follows it.
 

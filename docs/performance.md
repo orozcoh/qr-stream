@@ -141,7 +141,7 @@ checks, and fountain peeling/elimination), which is about 1.2% of the 66.7 ms
 frame interval at 15 fps. Even the pathological full-stream figure is modest:
 a lossy 1 MiB transfer needs 1254 accepted packets and about 0.97 s of CPU
 spread over roughly 100 seconds of scanning. A 100-byte frame text raises the
-source-block count at the `fast` preset from 1252 to about 1424 (12% more
+source-block count at the `fast` preset from 1252 to about 1424 (about 14% more
 frames); the per-frame reader cost is unchanged.
 
 ZXing on a synthetic 720p frame costs 5.5–7.0 ms; at 1080p it is 14.2 ms. A

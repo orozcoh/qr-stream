@@ -74,10 +74,10 @@ starts with up to 100 readable UTF-8 bytes before the binary:
 "QR Stream transfer — open the app" | 0x00 | "QS" | version | ... | CRC-32
 ```
 
-A generic scanner then shows the prose first and the XOR data after it. The label
-is public and unauthenticated, and it costs payload: at `fast`, 100 bytes is
-about 12% more frames. Empty text keeps the wire 1 layout byte-for-byte, so a
-no-text stream remains readable by older receivers.
+Scanners that render raw bytes then show the prose first and the XOR data after
+it. The label is public and unauthenticated, and it costs payload: at `fast`,
+100 bytes is about 14% more frames. Empty text keeps the wire 1 layout
+byte-for-byte, so a no-text stream remains readable by older receivers.
 
 One packet is one symbol, not the file. The first frames carry the source blocks
 (block 0 carries the metadata), but the rest of the payload is spread across later
@@ -954,7 +954,7 @@ subpath exports are checked statically against the tarball.
   `limits: { maxInputBytes: 1024 * 1024 }` on the sender.
 - **1 MiB on the wire is minutes, not seconds.** At the `fast` preset an
   incompressible megabyte is K = 1252 blocks, roughly 146 seconds of scanning at
-  1.75x overhead. A 100-byte frame text raises K to 1424, about 12% longer. JSON
+  1.75x overhead. A 100-byte frame text raises K to 1424, about 14% longer. JSON
   compresses 3-8x, so a typical 1 MiB document finishes in 15-30 seconds. The
   sender shows the estimate once the file is loaded.
 - Encryption protects against a bystander recording the screen. It does not

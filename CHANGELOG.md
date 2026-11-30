@@ -48,6 +48,8 @@ older receiver compatibility promise.
 
 ### Demo polish
 
+- New `pnpm preview:tailscale` starts the built demo and exposes it over HTTPS
+  through Tailscale Serve for phone testing.
 - The receiver camera picker uses the same 360px control width as the password
   field and primary buttons.
 - The payload and GIF art pickers share the first row at 50/50 width.

@@ -166,6 +166,9 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm demo:build
+
+# HTTPS preview on a phone over Tailscale (Tailscale + HTTPS certs required)
+pnpm preview:tailscale --build
 ```
 
 Keep `src/core` DOM-free and run `pnpm api:check` after public API changes. A
