@@ -34,8 +34,8 @@ format is unchanged; `1.0.0` follows as a version-only release after the soak.
   spaces and newlines are trimmed; use a visible separator.
 - `createExportSnapshot()` is documented as a live, main-thread object graph,
   not structured-cloneable data.
-- The React entry budget moves from 30 kB to 30.2 kB gzipped for the early
-  stream-info banner and badge.
+- The React entry budget moves from 30 kB to 30.3 kB gzipped for the early
+  stream-info banner and badge (CI measures 30.23 kB).
 
 ### Explicitly post-1.0
 
