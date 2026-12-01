@@ -22,7 +22,9 @@ there is no back channel.
 | Download a `.gif` | `encodeQrStreamGif` from `/gif-export` (optional `gifenc` peer) |
 
 Check the actual package version and `README.md` first; this guide targets the
-1.0 line.
+1.0 line. The core, `/qr`, and `/gif-export` entries run in Node 22.13+, a
+browser, or a worker. `/gif` is browser main-thread only; `/browser` and
+`/react` need a DOM.
 
 ## Minimal receiver
 
@@ -55,7 +57,14 @@ import { QrStreamSender } from '@orozcoh/qr-stream/react';
 `frameText` is an optional public label at the start of every frame. Scanners
 that render raw bytes show the prose before the binary. It is limited to 100
 UTF-8 bytes, costs payload (about 14% more frames at `fast`), and is not
-encrypted or authenticated. Empty or omitted keeps the wire 1 layout.
+encrypted or authenticated. Empty or omitted keeps the wire 1 layout. Controls
+and line separators become spaces; whitespace collapses; leading/trailing spaces
+are trimmed. Trailing spaces and newlines do not survive, so use a visible
+separator.
+
+`useQrStreamReader()` exposes `streamInfo` after the first frame:
+`{ wireVersion, encrypted, frameText }`. The packaged receiver shows the label
+and an “Encrypted” badge before completion.
 
 The demo targets JSON; the codec is byte-agnostic. The UI pre-checks the raw
 cap; the writer enforces the wire cap. The receiver completes when the fountain
@@ -107,7 +116,9 @@ Animated art needs `ImageDecoder` (Chrome/Edge 94+, Firefox 133+ desktop,
 Safari/iOS 27.3+). Without it, the first frame is decoded with
 `createImageBitmap` and shown as static art. Without either, the sender reports
 the error and can still send the plain code. Frames are capped at 240 or 32 MB;
-`GifArt.animated` and `.truncated` describe the result.
+`GifArt.animated`, `.truncated`, and `.frameDurationsMs` describe the result.
+Art decoding is main-thread only; `gifArtSupport()` returns `none` in a worker.
+On mobile, lower `maxFrames` and `maxSourceBytes`.
 
 Low-level:
 
@@ -119,7 +130,9 @@ controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
 
 ## GIF export
 
-Install the optional `gifenc` peer, then encode the same packets to GIF bytes:
+Install the optional `gifenc` peer, then encode the same packets to GIF bytes.
+The encoder is DOM-free and worker-safe but synchronous; run a large export in a
+worker:
 
 ```ts
 import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
@@ -162,9 +175,10 @@ frames; `encodeGif` accepts any frame iterable.
 - **Secure context is mandatory for the camera.** HTTPS or localhost.
 - **Caps.** 1 MiB compressed wire, 8 MiB raw input, 8 MiB decoded. Older `0.2.0`
   receivers still cap encrypted plaintext at 1 MiB.
-- **Version compatibility.** `1.0.0-rc.4` reads wire 1 and wire 2. Wire 1 (no
-  `frameText`) interoperates with rc.3, rc.2, rc.1, and `0.2.0`; wire 2 needs
-  rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both devices.
+- **Version compatibility.** `1.0.0-rc.5` reads wire 1 and wire 2. Wire 1 (no
+  `frameText`) interoperates with rc.4, rc.3, rc.2, rc.1, and `0.2.0`; wire 2
+  needs rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both
+  devices.
 - **One file per transfer.** No resume across reload, history, chat, or two-way.
 - **GIF clamp.** High clamp and duotone look better but reduce contrast; the
   camera is the final judge.

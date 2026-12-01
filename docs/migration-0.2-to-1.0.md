@@ -6,8 +6,9 @@ is wire 1 and a 0.2 receiver can read it when the plaintext is at most 1 MiB (or
 when the sender opts down with `limits: { maxInputBytes: 1024 * 1024 }`). A 1.0
 stream with frame text is wire 2 and is not readable by 0.2 or rc.3 receivers.
 
-**RC status:** this guide targets `1.0.0-rc.4`, which will be published under
-the `next` dist-tag; `latest` stays on `0.2.0` until the final `1.0.0` publish.
+**RC status:** this guide targets `1.0.0-rc.5`, the final release candidate,
+which is published under the `next` dist-tag; `latest` stays on `0.2.0` until
+the final `1.0.0` publish.
 
 The **API did change**. There are no aliases, deprecation shims, or dual error
 surfaces: 0.2 called the old names, 1.0 calls the new ones. This page is the

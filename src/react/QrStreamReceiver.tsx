@@ -64,7 +64,7 @@ export function QrStreamReceiver({
 }: QrStreamReceiverProps) {
   const [typedKey, setTypedKey] = useState('');
   const readerPassphrase = typedKey.trim() === '' ? passphrase : typedKey;
-  const { progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset } =
+  const { streamInfo, progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset } =
     useQrStreamReader({
       ...(readerPassphrase ? { passphrase: readerPassphrase } : {}),
       ...(limits ? { limits } : {}),
@@ -149,6 +149,13 @@ export function QrStreamReceiver({
         <button type="button" className="qrs__button" onClick={() => void start()}>
           {text.tryAgain}
         </button>
+      ) : null}
+
+      {streamInfo !== null && (streamInfo.frameText !== '' || streamInfo.encrypted) ? (
+        <p className="qrs__stream-info" aria-live="polite">
+          {streamInfo.frameText === '' ? null : <span className="qrs__stream-text">{streamInfo.frameText}</span>}
+          {streamInfo.encrypted ? <span className="qrs__badge">{text.encrypted}</span> : null}
+        </p>
       ) : null}
 
       <div className="qrs__readout">

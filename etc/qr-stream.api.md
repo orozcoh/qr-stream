@@ -115,6 +115,7 @@ export interface QrStreamReader {
         meta: StreamMeta;
     } | null>;
     sessionId(): number | null;
+    streamInfo(): StreamInfo | null;
 }
 
 // @public (undocumented)
@@ -158,6 +159,16 @@ export interface ReaderLimits {
 // @public (undocumented)
 export class RenderError extends QrStreamError {
     constructor(message: string, options?: QrStreamErrorOptions);
+}
+
+// @public
+export interface StreamInfo {
+    // (undocumented)
+    readonly encrypted: boolean;
+    // (undocumented)
+    readonly frameText: string;
+    // (undocumented)
+    readonly wireVersion: 1 | 2;
 }
 
 // @public (undocumented)

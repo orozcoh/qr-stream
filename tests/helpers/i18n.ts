@@ -105,6 +105,7 @@ export const STATE_KEYS = [
   'stale',
   'switchToNew',
   'enterPassword',
+  'encrypted',
   'verified',
   'saveFile',
   'receiveAnother',

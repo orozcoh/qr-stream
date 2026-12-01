@@ -16,6 +16,7 @@ export type {
 } from '../core/errors.js';
 export type { StreamMeta } from '../core/meta.js';
 export type { PresetName, ReaderLimits, TransferLimits } from '../core/types.js';
+export type { StreamInfo } from '../core/reader.js';
 export type { QrStreamWriter } from '../core/writer.js';
 export type { CameraCapabilities, CameraDevice, CameraDiagnostics } from '../browser/camera.js';
 export type { FrameDecoder } from '../browser/decoder.js';

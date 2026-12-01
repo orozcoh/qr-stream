@@ -131,6 +131,7 @@ export interface FrameDecoder {
 export interface GifArt extends ArtSource {
     // (undocumented)
     readonly animated: boolean;
+    readonly frameDurationsMs: readonly number[];
     // (undocumented)
     readonly truncated: boolean;
 }
@@ -306,6 +307,7 @@ export interface QrStreamStrings {
     diagnostics: string;
     // (undocumented)
     diagnosticsHint: string;
+    encrypted: string;
     enterPassword: string;
     // (undocumented)
     file: string;
@@ -421,6 +423,16 @@ export class RenderError extends QrStreamError {
     constructor(message: string, options?: QrStreamErrorOptions);
 }
 
+// @public
+export interface StreamInfo {
+    // (undocumented)
+    readonly encrypted: boolean;
+    // (undocumented)
+    readonly frameText: string;
+    // (undocumented)
+    readonly wireVersion: 1 | 2;
+}
+
 // @public (undocumented)
 export interface StreamMeta {
     filename: string;
@@ -522,6 +534,7 @@ export interface UseQrStreamReaderResult {
     retryKey(passphrase: string): Promise<void>;
     solveRate: number;
     stale: boolean;
+    streamInfo: StreamInfo | null;
     // (undocumented)
     wrongKey: boolean;
 }

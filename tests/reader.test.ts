@@ -169,6 +169,51 @@ describe('createQrStreamReader', () => {
     await expect(pending).resolves.toBeNull();
   });
 
+  test('streamInfo is null until the first frame is accepted', async () => {
+    const writer = await createQrStreamWriter(json, { filename: 'a.json', preset: 'fast' });
+    const [first] = await collect(writer, 1);
+    const reader = createQrStreamReader();
+
+    expect(reader.streamInfo()).toBeNull();
+    expect(reader.add(first as Uint8Array)).toBe('accepted');
+    expect(reader.streamInfo()).toEqual({ wireVersion: 1, encrypted: false, frameText: '' });
+  });
+
+  test('streamInfo reports the public label and encryption from the first frame', async () => {
+    const writer = await createQrStreamWriter(json, {
+      filename: 'secret.json',
+      preset: 'fast',
+      passphrase: 'blue seven kilo',
+      frameText: '  Scan   me  ',
+    });
+    const [first] = await collect(writer, 1);
+    const reader = createQrStreamReader();
+
+    expect(reader.add(first as Uint8Array)).toBe('accepted');
+    expect(reader.streamInfo()).toEqual({ wireVersion: 2, encrypted: true, frameText: 'Scan me' });
+  });
+
+  test('streamInfo is cleared by reset and unchanged by duplicates or stale frames', async () => {
+    const writer = await createQrStreamWriter(json, {
+      filename: 'a.json',
+      preset: 'fast',
+      sessionId: 41,
+      frameText: 'hello',
+    });
+    const other = await createQrStreamWriter(json, { filename: 'b.json', preset: 'fast', sessionId: 42 });
+    const [first] = await collect(writer, 1);
+    const [foreign] = await collect(other, 1);
+    const reader = createQrStreamReader();
+
+    expect(reader.add(first as Uint8Array)).toBe('accepted');
+    expect(reader.add(first as Uint8Array)).toBe('duplicate');
+    expect(reader.add(foreign as Uint8Array)).toBe('stale-session');
+    expect(reader.streamInfo()).toEqual({ wireVersion: 2, encrypted: false, frameText: 'hello' });
+
+    reader.reset();
+    expect(reader.streamInfo()).toBeNull();
+  });
+
   test('reconstructs a wire 2 stream with 100 bytes of text', async () => {
     const writer = await createQrStreamWriter(json, {
       filename: 'text.json',

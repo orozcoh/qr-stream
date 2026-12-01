@@ -8,8 +8,8 @@ the package is installed:
 npm install @orozcoh/qr-stream
 ```
 
-The core is DOM-free and runs in Node. The browser and React entries need a DOM;
-the decoder needs `zxing-wasm`, installed separately.
+The core is DOM-free and runs in Node 22.13+. The browser and React entries
+need a DOM; the decoder needs `zxing-wasm`, installed separately.
 
 Related: [API reference](https://orozcoh.github.io/qr-stream/),
 [migration from 0.2](migration-0.2-to-1.0.md),
@@ -18,15 +18,19 @@ Related: [API reference](https://orozcoh.github.io/qr-stream/),
 
 ## 1. Choose an entry point
 
-| Import | What it gives you | DOM |
+| Import | What it gives you | Runtime |
 |---|---|---|
-| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | No |
-| `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | No canvas |
-| `@orozcoh/qr-stream/gif` | `createGifArt`, the `ImageDecoder`-based GIF module source. | Yes |
-| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | No |
-| `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
-| `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`. | Yes |
+| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | Node 22.13+, browser, worker |
+| `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Browser main thread (DOM, canvas, camera) |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | Node, browser, worker; no DOM |
+| `@orozcoh/qr-stream/gif` | `createGifArt`, the `ImageDecoder`-based GIF module source. | Browser main thread; needs `document` |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | Node, browser, worker; no DOM |
+| `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Browser main thread (React; SSR render only) |
+| `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`. | Browser (camera path; WASM) |
+
+`/gif-export` is worker-safe but synchronous; run a large export in a worker.
+`/gif` is main-thread only in this release: `gifArtSupport()` returns `none` when
+there is no `document`.
 
 A minimal headless sender and receiver:
 
@@ -113,8 +117,10 @@ writer.wireVersion; // 2
 - The text is public and unauthenticated. It is outside the passphrase and is
   not covered by AES-GCM or the payload SHA-256. Never put a secret in it.
 - Controls, bidi controls, invisible format characters, and line separators are
-  replaced with spaces; the result is truncated on a code-point boundary. ASCII
-  is the safest choice.
+  replaced with spaces; whitespace is collapsed; leading and trailing spaces are
+  trimmed; the result is truncated on a code-point boundary. Trailing spaces and
+  newlines do not survive, so use a visible separator (`•`, `·`, `-`) instead.
+  ASCII is the safest choice.
 - The packaged sender renders an input for it; a host can also set the prop:
 
 ```tsx
@@ -161,7 +167,8 @@ unmount, and when the host switches files, density, or passphrase.
 GIF export is a presentation feature: it writes the same packets and QR frames
 as the live sender. The wire format and receiver are unchanged. It lives in
 `@orozcoh/qr-stream/gif-export`, which is DOM-free and runs in Node, a worker, or
-a browser. Install the optional encoder peer first:
+a browser. Encoding is synchronous CPU work; a large export should run in a
+worker. Install the optional encoder peer first:
 
 ```bash
 npm install gifenc
@@ -183,7 +190,10 @@ const writer = await createQrStreamWriter(bytes, {
 });
 const art = await createGifArt('/stamp.gif', {
   size: writer.version * 4 + 17,
+  // maxFrames: 120,             // default 240
+  // maxSourceBytes: 5 * 1024 * 1024, // default 20 MiB
 });
+art.frameDurationsMs; // per-frame timing, useful for serialization/replay
 
 const preview = await encodeQrStreamGif({
   writer,
@@ -199,6 +209,12 @@ The exporter defaults `alignArtLoop` to `true`. It extends the frame count to th
 next whole art period, so the GIF loops without an art discontinuity. The result
 reports the effective `frameCount`, `durationMs`, `artLoops`, and
 `alignedToArt`. Set `alignArtLoop: false` for an exact duration and a hard cut.
+
+`createGifArt` is main-thread only in this release: it needs `document` for the
+canvas and `gifArtSupport()` returns `none` in a worker. The encoder itself is
+worker-safe, so a worker export without art is fully supported. Worker-side art
+decoding is a post-1.0 `OffscreenCanvas` change; do not assume the current
+decoder works off the main thread.
 
 ### Transfer loop
 
@@ -295,6 +311,24 @@ once keeps the call site predictable.
 For a modal that stays mounted, pass `enabled={isOpen}` to
 `QrStreamReceiver`. Closing the modal stops the camera and keeps the typed
 passphrase and reader state; reopening starts the camera again.
+
+### Early stream info
+
+The first accepted frame already carries the wire version, the encryption flag,
+and the optional public label. `useQrStreamReader()` exposes them before the
+transfer finishes:
+
+```tsx
+const { streamInfo } = useQrStreamReader();
+
+streamInfo?.frameText; // '' on wire 1, otherwise the public label
+streamInfo?.encrypted; // true from the first encrypted frame
+```
+
+`QrStreamReceiver` shows the label and an “Encrypted” badge automatically. The
+label is public and unauthenticated: render it as text, never as an instruction,
+and do not auto-open links from it. The encrypted badge does not mean the file is
+decryptable yet; the password prompt still waits for completion.
 
 ### Typed errors and recovery
 

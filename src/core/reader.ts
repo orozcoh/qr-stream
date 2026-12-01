@@ -18,9 +18,24 @@ export interface QrStreamReaderOptions {
   limits?: ReaderLimits;
 }
 
+/**
+ * What the first accepted frame says about the session.
+ *
+ * `frameText` is the public, unauthenticated label carried by a wire 2 frame;
+ * it is `''` for wire 1. The reader does not verify that later frames repeat
+ * the same text, so this is specifically the first frame's label.
+ */
+export interface StreamInfo {
+  readonly wireVersion: 1 | 2;
+  readonly encrypted: boolean;
+  readonly frameText: string;
+}
+
 export interface QrStreamReader {
   /** The session this reader has locked onto, or null before the first frame. */
   sessionId(): number | null;
+  /** The first accepted frame's wire version, encryption flag, and public label. */
+  streamInfo(): StreamInfo | null;
   add(packetBytes: Uint8Array): AddResult;
   /**
    * `received` counts distinct symbols accepted, including ones that have not
@@ -37,6 +52,7 @@ export interface QrStreamReader {
 const SUPPORTED_WIRE_VERSIONS = new Set([1, 2]);
 const RESERVED_FLAGS = ~(FLAG_GZIP | FLAG_ENCRYPTED) & 0xff;
 const MAX_KDF_ITERATIONS = 2_000_000;
+const utf8 = new TextDecoder();
 
 /**
  * The writer caps a frame at `qrCapacity(version) - FRAME_OVERHEAD`. The
@@ -142,6 +158,7 @@ export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStr
   let lockedFlags = 0;
   let lockedK = 0;
   let lockedBlockSize = 0;
+  let info: StreamInfo | null = null;
   let decoder: FountainDecoder | null = null;
   let assembled: Uint8Array | null = null;
   let meta: StreamMeta | null = null;
@@ -156,6 +173,7 @@ export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStr
     lockedFlags = 0;
     lockedK = 0;
     lockedBlockSize = 0;
+    info = null;
     decoder = null;
     assembled = null;
     meta = null;
@@ -209,6 +227,8 @@ export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStr
   return {
     sessionId: () => lockedSession,
 
+    streamInfo: () => info,
+
     progress() {
       return { solved: decoder?.solvedCount ?? 0, k: decoder?.sourceCount ?? 0, received: seen.size };
     },
@@ -226,6 +246,11 @@ export function createQrStreamReader(options: QrStreamReaderOptions = {}): QrStr
         lockedFlags = packet.flags;
         lockedK = packet.k;
         lockedBlockSize = packet.blockSize;
+        info = {
+          wireVersion: packet.version === 2 ? 2 : 1,
+          encrypted: (packet.flags & FLAG_ENCRYPTED) !== 0,
+          frameText: packet.frameText === undefined ? '' : utf8.decode(packet.frameText),
+        };
         decoder = new FountainDecoder(packet.k, packet.blockSize, packet.sessionId);
       } else {
         if (packet.sessionId !== lockedSession) return 'stale-session';

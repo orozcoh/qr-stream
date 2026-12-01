@@ -13,6 +13,8 @@ import { DEFAULT_MAX_GIF_BYTES } from './gif-support.js';
 export interface GifArt extends ArtSource {
   readonly truncated: boolean;
   readonly animated: boolean;
+  /** Milliseconds each frame is shown, in `frameAt` order. */
+  readonly frameDurationsMs: readonly number[];
 }
 
 export interface GifArtOptions {
@@ -163,6 +165,7 @@ function singleFrameArt(size: number, frame: GifFrame, animated: boolean, trunca
     durationMs: frame.durationMs,
     truncated,
     animated,
+    frameDurationsMs: [frame.durationMs],
     frameIndexAt: () => 0,
     frameAt(index: number): ArtFrame {
       if (index !== 0) throw invalid(`frame index ${index} is out of range`);
@@ -256,10 +259,11 @@ async function decodeAnimated(
       }
     }
 
+    const frameDurationsMs = frames.map((frame) => frame.durationMs);
     const ends: number[] = [];
     let elapsed = 0;
-    for (const frame of frames) {
-      elapsed += frame.durationMs;
+    for (const duration of frameDurationsMs) {
+      elapsed += duration;
       ends.push(elapsed);
     }
     const durationMs = elapsed;
@@ -271,6 +275,7 @@ async function decodeAnimated(
       durationMs,
       truncated: total > count,
       animated: true,
+      frameDurationsMs,
       frameIndexAt(elapsedMs: number): number {
         if (durationMs <= 0 || !Number.isFinite(elapsedMs)) return 0;
         const at = ((elapsedMs % durationMs) + durationMs) % durationMs;

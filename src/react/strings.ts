@@ -34,6 +34,8 @@ export interface QrStreamStrings {
   passphraseInput: string;
   /** Receiver prompt when an encrypted transfer needs a password. */
   enterPassword: string;
+  /** Badge shown as soon as the first frame says the stream is encrypted. */
+  encrypted: string;
   /** File hint appended to the picker label: `{types}` comes from `accept`. */
   accepts: string;
   /** Label of the custom file-picker button. */
@@ -103,6 +105,7 @@ export const DEFAULT_QR_STREAM_STRINGS: Readonly<QrStreamStrings> = Object.freez
   passphraseHint: 'say it aloud, type it on both devices',
   passphraseInput: 'Passphrase (optional)',
   enterPassword: 'Enter file password',
+  encrypted: 'Encrypted',
   accepts: '— {types}',
   selectFile: 'Choose file',
   fileTypeRejected: '{name} is not an accepted file type here.',
