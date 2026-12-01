@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
   const noop = (): void => undefined;
   return {
     reader: {
+      streamInfo: null as { wireVersion: 1 | 2; encrypted: boolean; frameText: string } | null,
       progress: { solved: 0, k: 0, received: 0 },
       solveRate: 0,
       result: null as { data: Uint8Array; meta: { filename: string } } | null,
@@ -83,6 +84,7 @@ const stubDecoder = async () => ({ decode: async () => null });
 
 const resetState = (): void => {
   Object.assign(h.reader, {
+    streamInfo: null,
     progress: { solved: 0, k: 0, received: 0 },
     solveRate: 0,
     result: null,
@@ -157,6 +159,35 @@ test('always renders the optional password field without a warning', async () =>
   expect(input?.getAttribute('placeholder')).toBe('Passphrase (optional)');
   expect(view.querySelector('[role="alert"]')).toBeNull();
   expect(view.textContent).toContain('Unlock');
+});
+
+test('shows the first frame public label and encrypted badge', async () => {
+  h.reader.streamInfo = { wireVersion: 2, encrypted: true, frameText: 'Scan me' };
+
+  const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
+
+  const banner = view.querySelector('.qrs__stream-info');
+  expect(banner).not.toBeNull();
+  expect(banner?.getAttribute('aria-live')).toBe('polite');
+  expect(banner?.textContent).toContain('Scan me');
+  expect(banner?.textContent).toContain('Encrypted');
+});
+
+test('hides the stream banner for a plaintext wire 1 frame', async () => {
+  h.reader.streamInfo = { wireVersion: 1, encrypted: false, frameText: '' };
+
+  const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
+
+  expect(view.querySelector('.qrs__stream-info')).toBeNull();
+});
+
+test('the encrypted badge uses translated copy', async () => {
+  h.reader.streamInfo = { wireVersion: 1, encrypted: true, frameText: '' };
+
+  const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder, strings: sentinelStrings() }));
+
+  expect(view.textContent).toContain(sentinelValue('encrypted'));
+  expect(view.textContent).not.toContain('Encrypted');
 });
 
 test('the receiver passes enabled to the camera hook', async () => {
@@ -508,6 +539,14 @@ test('axe: the running sender render has no violations', async () => {
 
 test('axe: the default receiver render has no violations', async () => {
   const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
+  await expectNoAxeViolations(view);
+});
+
+test('axe: the stream info banner has no violations', async () => {
+  h.reader.streamInfo = { wireVersion: 2, encrypted: true, frameText: 'Scan me' };
+
+  const view = await render(createElement(QrStreamReceiver, { decoder: stubDecoder }));
+
   await expectNoAxeViolations(view);
 });
 

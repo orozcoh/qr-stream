@@ -124,6 +124,26 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+test('reports the first frame stream info and clears it on reset', async () => {
+  const data = new TextEncoder().encode(JSON.stringify({ hello: 'info' }));
+  const writer = await createQrStreamWriter(data, {
+    filename: 'a.json',
+    preset: 'fast',
+    passphrase,
+    frameText: 'Scan me',
+  });
+  const [first] = await collect(writer);
+  const view = renderHarness();
+
+  expect(view.result.streamInfo).toBeNull();
+  act(() => view.result.add(first as Uint8Array));
+  expect(view.result.streamInfo).toEqual({ wireVersion: 2, encrypted: true, frameText: 'Scan me' });
+
+  act(() => view.result.reset());
+  expect(view.result.streamInfo).toBeNull();
+  view.unmount();
+});
+
 test('creates one reader and passes limits as initial configuration', async () => {
   const view = renderHarness({ limits: { maxWireBytes: 4096 } });
   await flush();

@@ -31,6 +31,7 @@ export const DEFAULT_MAX_GIF_BYTES: number;
 export interface GifArt extends ArtSource {
     // (undocumented)
     readonly animated: boolean;
+    readonly frameDurationsMs: readonly number[];
     // (undocumented)
     readonly truncated: boolean;
 }

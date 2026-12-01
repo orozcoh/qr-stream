@@ -16,8 +16,8 @@ npm install gifenc
 ```
 
 React is an optional peer (`>=18`). The core, `/qr`, and `/gif-export` entries
-have no DOM and run in Node 20+; the browser, GIF and React entries are
-client-side.
+have no DOM and run in Node 22.13+, a browser, or a worker. The `/gif` decoder is
+browser main-thread only; `/browser` and `/react` need a DOM.
 
 ## Choose an entry point
 
@@ -45,7 +45,13 @@ const decoder = () => createZXingDecoder({ wasmUrl: '/assets/zxing_reader.wasm' 
 
 `frameText` is the optional public label a scanner that renders raw bytes shows
 before the binary. Empty or omitted keeps the wire 1 layout; a non-empty value
-selects wire 2 and requires a rc.4+ receiver.
+selects wire 2 and requires a rc.4+ receiver. It is normalized: controls and line
+separators become spaces, whitespace collapses, and leading/trailing spaces are
+trimmed. Trailing spaces and newlines do not survive; use a visible separator.
+
+`useQrStreamReader()` returns `streamInfo` after the first frame:
+`{ wireVersion, encrypted, frameText }`. The packaged receiver shows the public
+label and an “Encrypted” badge before completion.
 
 For a dialog that stays mounted, pass `active={open}` to the sender and
 `enabled={open}` to the receiver. Closing stops the stream and camera but keeps
@@ -90,7 +96,9 @@ const [settings, setSettings] = useState({
   `createImageBitmap` and shown as static art. With neither, the sender reports
   the error and can still send the plain code.
 - Frames are capped at 240 or 32 MB at module resolution; `GifArt` reports
-  `animated` and `truncated` so the UI can explain the result.
+  `animated`, `truncated`, and per-frame `frameDurationsMs` so the UI can explain
+  and serialize the result. Art decoding is main-thread only; `gifArtSupport()`
+  returns `none` in a worker. On mobile, lower `maxFrames` and `maxSourceBytes`.
 
 For a fully custom sender, compose the low-level pieces:
 
@@ -102,7 +110,8 @@ controller.setArtOptions({ maxDarkLuma: 0.6 });
 ```
 
 To export a GIF instead of painting a canvas, install the optional `gifenc`
-peer and call the headless encoder:
+peer and call the headless encoder. The encoder is DOM-free and worker-safe, but
+synchronous; run a large export in a worker:
 
 ```ts
 import { encodeQrStreamGif } from '@orozcoh/qr-stream/gif-export';
@@ -147,8 +156,8 @@ again.
 - **One file per transfer.** No resume, history, chat, or two-way stream.
 - **`BarcodeDetector` cannot carry this stream.** Packets are binary; use
   `zxing-wasm` (or a decoder with raw bytes).
-- **Version compatibility.** `1.0.0-rc.4` reads wire 1 and wire 2. Wire 1 (no
-  `frameText`) is shared with rc.3, rc.2, rc.1, and `0.2.0`; wire 2 requires
+- **Version compatibility.** `1.0.0-rc.5` reads wire 1 and wire 2. Wire 1 (no
+  `frameText`) is shared with rc.4, rc.3, rc.2, rc.1, and `0.2.0`; wire 2 requires
   rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both
   devices.
 

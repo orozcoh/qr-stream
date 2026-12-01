@@ -336,6 +336,30 @@ const CSS = `
   max-width: var(--qrs-width);
 }
 
+:where(.qrs__stream-info) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: var(--qrs-width);
+  margin: 0;
+  color: var(--qrs-fg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+:where(.qrs__badge) {
+  padding: 2px 8px;
+  border: 1px solid var(--qrs-border);
+  border-radius: 999px;
+  color: var(--qrs-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
 :where(.qrs__meta) {
   margin: 0;
   font-size: 13px;

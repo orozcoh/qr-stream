@@ -31,4 +31,5 @@ export {
   type QrStreamReader,
   type QrStreamReaderOptions,
   type AddResult,
+  type StreamInfo,
 } from './core/reader.js';

@@ -97,6 +97,7 @@ afterEach(() => {
 
 describe('gifArtSupport', () => {
   test('reports animated, static, and none', () => {
+    installCanvas();
     installDecoder(1, [1000]);
     expect(gifArtSupport()).toBe('animated');
 
@@ -105,6 +106,13 @@ describe('gifArtSupport', () => {
     expect(gifArtSupport()).toBe('static');
 
     vi.stubGlobal('createImageBitmap', undefined);
+    expect(gifArtSupport()).toBe('none');
+  });
+
+  test('reports none without a document, even when ImageDecoder exists', () => {
+    installDecoder(1, [1000]);
+    vi.stubGlobal('document', undefined);
+
     expect(gifArtSupport()).toBe('none');
   });
 });
@@ -122,6 +130,7 @@ describe('createGifArt', () => {
     expect(art.truncated).toBe(false);
     expect(art.frameCount).toBe(2);
     expect(art.durationMs).toBe(300);
+    expect(art.frameDurationsMs).toEqual([100, 200]);
     expect(art.frameIndexAt(0)).toBe(0);
     expect(art.frameIndexAt(150)).toBe(1);
     expect(art.frameIndexAt(350)).toBe(0);
@@ -195,6 +204,7 @@ describe('createGifArt', () => {
     expect(art.frameCount).toBe(1);
     expect(art.truncated).toBe(true);
     expect(art.animated).toBe(true);
+    expect(art.frameDurationsMs).toEqual([100]);
   });
 
   test('falls back to a static first frame without ImageDecoder', async () => {
@@ -206,6 +216,7 @@ describe('createGifArt', () => {
 
     expect(art.animated).toBe(false);
     expect(art.frameCount).toBe(1);
+    expect(art.frameDurationsMs).toEqual([100]);
     expect(art.frameIndexAt(9999)).toBe(0);
     expect(art.frameAt(0).data.length).toBe(SIZE * SIZE * 4);
     expect(() => art.frameAt(1)).toThrow(/out of range/);

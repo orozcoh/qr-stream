@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.0.0-rc.5 — 2026-11-30
+
+**Final release candidate.** This is the 1.0 API and behavior freeze. The wire
+format is unchanged; `1.0.0` follows as a version-only release after the soak.
+
+### Early stream info
+
+- `QrStreamReader` gains `streamInfo()`: `{ wireVersion, encrypted, frameText }`
+  from the first accepted frame, or `null` before it. `frameText` is `''` on
+  wire 1 and the public label on wire 2.
+- `useQrStreamReader()` exposes the same value as `streamInfo`; reset clears it.
+- `QrStreamReceiver` shows the public label and an **Encrypted** badge before
+  the transfer completes. The password prompt still waits for completion.
+
+### GIF art timing
+
+- `GifArt` gains `frameDurationsMs`, one entry per frame. Hosts that serialize
+  or replay art no longer need to cast or guess the per-frame timing.
+- `gifArtSupport()` now returns `none` when there is no `document`, matching the
+  main-thread-only decoder. This fixes a false `animated` answer in workers and
+  SSR.
+
+### Docs and release hygiene
+
+- Runtime support is documented per entry point: Node 22.13+, browser, worker,
+  or browser main thread.
+- The Node floor is now consistent: `engines` is `>=22.13`, and the README,
+  AGENTS guide, skill, and release guide say the same.
+- GIF encoding is documented as synchronous, worker-safe CPU work; art decoding
+  is main-thread only in this release.
+- Frame-text normalization is documented, including the fact that trailing
+  spaces and newlines are trimmed; use a visible separator.
+- `createExportSnapshot()` is documented as a live, main-thread object graph,
+  not structured-cloneable data.
+- The React entry budget moves from 30 kB to 30.2 kB gzipped for the early
+  stream-info banner and badge.
+
+### Explicitly post-1.0
+
+- No `ArtClip`, worker-safe live art, public worker protocol, frame-text padding
+  option, or default art-cap change. These remain additive candidates for 1.1+.
+
 ## 1.0.0-rc.4 — 2026-11-30
 
 **Release candidate.** Adds optional frame text (wire 2), GIF export, and the

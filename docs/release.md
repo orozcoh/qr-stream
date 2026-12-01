@@ -21,8 +21,8 @@ tag ends up on the wrong commit.
 
 ## Prerequisites
 
-- Node 20 or newer, pnpm 11 (the version CI uses), and a clean `main` equal to
-  `origin/main`.
+- Node 22.13 or newer, pnpm 11 (the version CI uses), and a clean `main` equal
+  to `origin/main`.
 - `gh auth login` as the account that owns `orozcoh/qr-stream`. The script
   fails if the active account is a collaborator or a different user.
 - `npm login` with publish rights on `@orozcoh`. For a 2FA account, either

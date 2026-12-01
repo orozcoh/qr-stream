@@ -74,6 +74,11 @@ The text sits outside the metadata block and outside encryption. The frame CRC
 proves the text arrived intact; AES-GCM and the payload SHA-256 do not cover it.
 Treat it as a public, unauthenticated label.
 
+`QrStreamReader.streamInfo()` exposes the first accepted frame's wire version,
+encryption flag, and label as soon as the session locks. The reader does not
+require later frames to repeat the same text, so the value is specifically the
+first frame's label.
+
 ## Metadata block
 
 Carried **inside block 0**, not as a repeated beacon frame — so it costs zero
