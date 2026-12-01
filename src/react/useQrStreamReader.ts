@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { QrStreamError, WrongKeyError, isQrStreamError } from '../core/errors.js';
 import type { StreamMeta } from '../core/meta.js';
-import { createQrStreamReader, type QrStreamReader } from '../core/reader.js';
+import { createQrStreamReader, type QrStreamReader, type StreamInfo } from '../core/reader.js';
 import type { ReaderLimits } from '../core/types.js';
 
 export interface UseQrStreamReaderOptions {
@@ -15,6 +15,8 @@ export interface UseQrStreamReaderOptions {
 }
 
 export interface UseQrStreamReaderResult {
+  /** The first accepted frame's wire version, encryption flag, and public label. */
+  streamInfo: StreamInfo | null;
   progress: { solved: number; k: number; received: number };
   /** Symbols accepted in the last second — the number the human reads off. */
   solveRate: number;
@@ -57,6 +59,7 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
   const epochRef = useRef(0);
   const finishedRef = useRef(false);
 
+  const [streamInfo, setStreamInfo] = useState<StreamInfo | null>(null);
   const [progress, setProgress] = useState({ solved: 0, k: 0, received: 0 });
   const [solveRate, setSolveRate] = useState(0);
   const [result, setResult] = useState<{ data: Uint8Array; meta: StreamMeta } | null>(null);
@@ -128,6 +131,7 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
 
       staleRef.current = 0;
       setStale(false);
+      setStreamInfo(reader.streamInfo());
 
       const now = performance.now();
       const stamps = stampsRef.current;
@@ -167,6 +171,7 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
     staleRef.current = 0;
     epochRef.current += 1;
     finishedRef.current = false;
+    setStreamInfo(null);
     setProgress({ solved: 0, k: 0, received: 0 });
     setSolveRate(0);
     setResult(null);
@@ -177,7 +182,7 @@ export function useQrStreamReader(options: UseQrStreamReaderOptions = {}): UseQr
   }, [reader]);
 
   return useMemo(
-    () => ({ progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset }),
-    [progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset],
+    () => ({ streamInfo, progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset }),
+    [streamInfo, progress, solveRate, result, needsPassphrase, wrongKey, stale, error, add, retryKey, reset],
   );
 }

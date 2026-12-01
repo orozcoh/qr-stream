@@ -33,6 +33,6 @@
     "name": "@orozcoh/qr-stream/react",
     "path": "dist/react.js",
     "gzip": true,
-    "limit": "30 kB"
+    "limit": "30.3 kB"
   }
 ]

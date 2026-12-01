@@ -5,8 +5,9 @@ Bluetooth**. One screen animates a sequence of QR codes; the other device's
 camera reads them and rebuilds the file. The demo uses JSON; the codec is
 byte-agnostic.
 
-This is a library plus a demo PWA. The codec is DOM-free and runs in Node, so
-the reliability claims below are proven by tests rather than by hoping.
+This is a library plus a demo PWA. The codec is DOM-free and runs in Node
+22.13+, so the reliability claims below are proven by tests rather than by
+hoping.
 
 - [How it works](#how-it-works)
 - [Why it works](#why-it-works)
@@ -285,19 +286,19 @@ encodes ships none of them.
 
 ## Entry points
 
-| Import | What it gives you | DOM |
+| Import | What it gives you | Runtime |
 | --- | --- | --- |
-| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | No |
-| `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Yes |
-| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. | No canvas |
-| `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Yes |
-| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | No |
-| `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Yes |
-| `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`, the optional decoder. | Yes |
+| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | Node 22.13+, browser, worker |
+| `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Browser main thread (DOM, canvas, camera) |
+| `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. | Node, browser, worker; no DOM |
+| `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Browser main thread; needs `document` and `ImageDecoder`/`createImageBitmap` |
+| `@orozcoh/qr-stream/gif-export` | `encodeGif`, `encodeQrStreamGif`; returns GIF bytes. | Node, browser, worker; no DOM |
+| `@orozcoh/qr-stream/react` | `QrStreamSender`, `QrStreamReceiver`, hooks, `ErrorText`, strings. | Browser main thread (React; SSR render only) |
+| `@orozcoh/qr-stream/browser/zxing` | `createZXingDecoder`, the optional decoder. | Browser (camera path; WASM) |
 
-The root entry is DOM-free and runs in Node 20+. Only `/browser/zxing` imports
+The root entry is DOM-free and runs in Node 22.13+. Only `/browser/zxing` imports
 `zxing-wasm`, and only `/gif-export` imports `gifenc`, so a sender-only bundle
-ships neither. See the
+ships neither. `/gif-export` is safe to run in a worker; `/gif` is not. See the
 [integration guide](docs/integration.md#1-choose-an-entry-point) for choosing
 between the packaged components, the hooks, and the headless controller.
 
@@ -315,7 +316,7 @@ library.
 | Desktop Chrome, Edge, Firefox, Safari | Current evergreen releases. |
 | iOS Safari | 16.4 and newer. |
 | Chrome Android | 120 and newer. |
-| Node.js | 20 and newer for the core and `/qr` entries (no DOM). |
+| Node.js | 22.13 and newer for the core, `/qr`, and `/gif-export` entries (no DOM). |
 
 The core needs `CompressionStream`, `DecompressionStream`, and `crypto.subtle`.
 A missing capability fails with `UNSUPPORTED_RUNTIME` and recovery
@@ -327,25 +328,29 @@ GIF module art animates where `ImageDecoder` exists (Chrome/Edge 94+, Firefox 13
 desktop, Safari/iOS 27.3+). Everywhere else it falls back to the GIF's first
 frame via `createImageBitmap`, so the upload still produces a static coloured
 code. If neither API exists, the sender uses the plain code; it never fails the
-transfer because of art.
+transfer because of art. Art is decoded on the main thread today: `/gif` needs a
+`document`, and `gifArtSupport()` reports `none` in a worker. `/gif-export` is
+DOM-free and worker-safe, but encoding is CPU-heavy; for a large export, run it
+in a worker so the page stays responsive.
 
 ## Version compatibility
 
 | Version | Status | React peer | Wire compatibility |
 | --- | --- | --- | --- |
-| `1.0.0-rc.4` | Pre-release (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.5` | Final pre-release (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.4/rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.4` | Previous pre-release | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
 | `1.0.0-rc.3` | Previous pre-release | `>=18` | Wire 1 only; same as rc.2, rc.1 and `0.2.0`. |
 | `1.0.0-rc.2` | Previous pre-release | `>=18` | Wire 1 only; same as rc.3, rc.1 and `0.2.0`. |
 | `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 wire 1 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
 
-`1.0.0-rc.4` is a release candidate, not the final release. It is published
-under the `next` dist-tag; `npm install @orozcoh/qr-stream` still resolves
-`latest` to `0.2.0` until `1.0.0` is published. The notes are the
-[`1.0.0-rc.4` changelog section](CHANGELOG.md#100-rc4--2026-11-30), and the
+`1.0.0-rc.5` is the final release candidate. It is published under the `next`
+dist-tag; `npm install @orozcoh/qr-stream` still resolves `latest` to `0.2.0`
+until `1.0.0` is published. The notes are the
+[`1.0.0-rc.5` changelog section](CHANGELOG.md#100-rc5--2026-11-30), and the
 release procedure is in [docs/release.md](docs/release.md). The intermediate
 internal milestones never reached npm.
 
-`1.0.0-rc.4` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
+`1.0.0-rc.5` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
 compatibility described in [Limits](#limits): it is readable by a `0.2.0`
 receiver when the plaintext is at most 1 MiB, for encrypted and unencrypted
 transfers alike. A stream with `frameText` is wire 2 and requires rc.4 or newer.
@@ -390,6 +395,9 @@ const reader = createQrStreamReader();
 reader.add(packetBytes);      // 'accepted' | 'duplicate' | 'stale-session' | 'invalid'
 reader.progress();            // { solved, k, received } — received counts distinct symbols
 reader.sessionId();           // locks to the first stream it sees
+reader.streamInfo();          // { wireVersion, encrypted, frameText } | null
+// streamInfo is available after the first accepted frame. frameText is the
+// public label from that frame ('' on wire 1); it is not authenticated.
 
 const result = await reader.result('optional passphrase');
 // null until complete, else { data: Uint8Array, meta: StreamMeta }
@@ -443,7 +451,9 @@ Every visible label comes from `strings` (`Partial<QrStreamStrings>`, defaults i
 `DEFAULT_QR_STREAM_STRINGS`) and uses `{placeholder}` templates, so one prop
 translates the whole component. `formatError` receives the typed error, so a
 host maps `error.code` to a translated sentence instead of matching on English
-messages.
+messages. `useQrStreamReader()` returns `streamInfo` after the first frame, so a
+custom layout can show the public label and the encrypted state before the file
+finishes; the packaged receiver does this by default.
 
 Both components are self-contained: they paint their own background, centre
 themselves, and carry no page-level assumptions, so dropping one into a modal
@@ -536,11 +546,15 @@ controller.setArtOptions({ maxDarkLuma: 0.6, duotone: true });
 ```
 
 `createGifArt` caches up to 240 frames or 32 MB at module resolution and returns
-`animated`/`truncated` alongside the frames. A URL source must be reachable and
+`animated`/`truncated` alongside the frames. `frameDurationsMs` is the per-frame
+timing, so a host can serialize or replay the art without guessing. `maxFrames`
+and `maxSourceBytes` (20 MiB default) tighten the caps; on mobile, consider
+`maxFrames: 120` and a 5–10 MiB source cap. A URL source must be reachable and
 CORS-enabled; a `Blob`/`File` needs no network, which is what the picker uses.
 The dark clamp guarantees contrast; above ~40% the page marks it risky, and a
 camera receiver may start dropping frames. `matrixToArtRGBA` is exported from
-`/qr` for hosts with their own frame source.
+`/qr` for hosts with their own frame source. Art decoding is main-thread only in
+this release; `gifArtSupport()` returns `none` in a worker.
 
 ## Export a GIF
 
@@ -559,7 +573,10 @@ current writer, art, and mapping settings through `QrStreamSender`'s
 therefore matches the live preview. The demo starts at 60% dark clamp with
 duotone enabled, hides the idle sender stage until **Start stream**, and shows
 the File and GIF art pickers side by side with a red X / green tick and a small
-filename underneath.
+filename underneath. `createExportSnapshot()` returns live writer/art objects,
+not structured-cloneable data; a worker export needs the input and art source
+passed separately. Encoding is synchronous CPU work, so a large export should
+run in a worker; the demo keeps its example simple and runs on the main thread.
 
 A preview loop with the current art settings:
 
@@ -591,6 +608,10 @@ whole art period, so the GIF loops without an art discontinuity; `durationSecond
 and `frames` are minimums. The result reports `frameCount`, `durationMs`,
 `artLoops`, and `alignedToArt`. Set `alignArtLoop: false` for an exact duration
 and a hard cut.
+
+`encodeQrStreamGif` is DOM-free and safe in a worker, but it does not yield to
+the event loop. A full-transfer export can block the main thread for seconds;
+run it in a worker when the page must stay responsive.
 
 A transfer loop uses the source symbols plus a repair margin. Use `1.25 × K` for
 a looping GIF or `1.75 × K` when the viewer may play it once:
@@ -771,7 +792,7 @@ every phone or runner.
 
 ## Runtime requirements
 
-The core needs `CompressionStream` and `crypto.subtle`; Node 20+ or any
+The core needs `CompressionStream` and `crypto.subtle`; Node 22.13+ or any
 current browser. The React entry needs React 18 or newer. The decoder needs
 `zxing-wasm`, installed separately.
 
@@ -927,7 +948,7 @@ consumers should use `"moduleResolution": "bundler"` (the default for Vite,
 Next, and modern webpack). A Node16/NodeNext consumer will need to point at the
 sources or add the extensions itself.
 
-All five entry points are verified against the packed tarball by `publint` and
+All seven entry points are verified against the packed tarball by `publint` and
 `attw`, and a release smoke test installs the package into an empty project and
 imports the root entry. The install smoke does not import each subpath; the
 subpath exports are checked statically against the tarball.
@@ -955,6 +976,11 @@ subpath exports are checked statically against the tarball.
   with `frameText` is wire 2 and needs a 1.0 rc.4+ receiver. For a mixed-version
   fleet, leave `frameText` empty and opt down with
   `limits: { maxInputBytes: 1024 * 1024 }` on the sender.
+- **Frame text is normalized.** Controls, bidi controls, invisible format
+  characters, and line/paragraph separators become spaces; whitespace collapses;
+  leading and trailing spaces are trimmed; the result is truncated to 100 UTF-8
+  bytes. Trailing spaces and newlines do not survive, so use a visible separator
+  (`•`, `·`, `-`) instead. The label is public and unauthenticated.
 - **1 MiB on the wire is minutes, not seconds.** At the `fast` preset an
   incompressible megabyte is K = 1252 blocks, roughly 146 seconds of scanning at
   1.75x overhead. A 100-byte frame text raises K to 1424, about 14% longer. JSON
@@ -969,7 +995,7 @@ for the constants, the writer fields, and the 0.2 opt-down recipe.
 
 ## Documentation
 
-- [API reference](https://orozcoh.github.io/qr-stream/) — TypeDoc for all five
+- [API reference](https://orozcoh.github.io/qr-stream/) — TypeDoc for all seven
   public entry points.
 - [Examples](examples/) — minimal sender, minimal receiver, and React hooks;
   build with `pnpm examples:build`.
