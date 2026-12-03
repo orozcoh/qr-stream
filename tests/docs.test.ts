@@ -50,7 +50,31 @@ describe('integration guide', () => {
   });
 });
 
+type PackManifest = { files?: { path: string }[] };
+
 describe('shipped docs', () => {
+  /**
+   * `npm pack --json` prints an array of manifests on npm 11 and a
+   * name-keyed object on npm 12; accept both so the guard survives a local
+   * npm upgrade.
+   */
+  function packFilePaths(stdout: string): Set<string> {
+    const manifest = JSON.parse(stdout) as PackManifest[] | Record<string, PackManifest>;
+    const manifests = Array.isArray(manifest) ? manifest : Object.values(manifest as Record<string, PackManifest>);
+    return new Set(manifests.flatMap((entry) => entry.files?.map((file) => file.path) ?? []));
+  }
+
+  test('packFilePaths accepts npm 11 array and npm 12 keyed-object manifests', () => {
+    // npm 11 emits `[{ files }]`; npm 12 emits `{ "<name>": { files } }`. The
+    // packed-link guard must survive a local npm upgrade either way.
+    const npm11 = JSON.stringify([{ files: [{ path: 'README.md' }, { path: 'docs/a.md' }] }]);
+    const npm12 = JSON.stringify({
+      '@orozcoh/qr-stream': { files: [{ path: 'README.md' }, { path: 'docs/a.md' }] },
+    });
+    expect(packFilePaths(npm11)).toEqual(new Set(['README.md', 'docs/a.md']));
+    expect(packFilePaths(npm12)).toEqual(new Set(['README.md', 'docs/a.md']));
+  });
+
   test('shipped Markdown links resolve inside the npm tarball', () => {
     // `npm pack` is the ground truth for what a consumer unpacks: the allowlist
     // in `files` decides the set, so the guard belongs here, not on disk. A
@@ -60,8 +84,7 @@ describe('shipped docs', () => {
       encoding: 'utf8',
     });
     expect(pack.status, `npm pack failed: ${pack.stderr}`).toBe(0);
-    const manifest = JSON.parse(pack.stdout) as { files: { path: string }[] }[];
-    const packed = new Set(manifest.flatMap((entry) => entry.files.map((file) => file.path)));
+    const packed = packFilePaths(pack.stdout);
 
     expect(packed.size).toBeGreaterThan(0);
     const markdown = [...packed].filter((path) => path.endsWith('.md')).sort();
