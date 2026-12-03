@@ -23,7 +23,7 @@ browser main-thread only; `/browser` and `/react` need a DOM.
 
 | Import | Use it for |
 | --- | --- |
-| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits (DOM-free). |
+| `@orozcoh/qr-stream` | Writer, reader, gzip helpers, errors, limits, and types (DOM-free). |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. |
 | `@orozcoh/qr-stream/qr` | `packetToMatrix`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. |
 | `@orozcoh/qr-stream/gif` | `createGifArt` (animated GIF module colours). |

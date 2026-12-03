@@ -10,8 +10,9 @@ pnpm release:publish        # tag, npm publish, GitHub release, smoke test
 ```
 
 Signed npm provenance comes from a separate `workflow_dispatch` job,
-[`publish.yml`](../.github/workflows/publish.yml); a local `release:publish`
-upload is unsigned. See [Publish](#5-publish) for which path to use.
+[`publish.yml`](https://github.com/orozcoh/qr-stream/blob/main/.github/workflows/publish.yml);
+a local `release:publish` upload is unsigned. See [Publish](#5-publish) for which
+path to use.
 
 `release:prepare` and `release:publish` both refuse to run unless the current
 branch is `main`, the worktree is clean, local `main` matches `origin/main`,
@@ -196,11 +197,15 @@ The manual workflow path:
 
 ```bash
 VERSION=$(node -p "require('./package.json').version")
-DIST_TAG=$(node -p "require('./package.json').version.includes('-') ? 'next' : 'latest'")
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version="$VERSION" -f dist_tag="$DIST_TAG" -f dry_run=true
+  -f version="$VERSION" -f dist_tag="" -f dry_run=true
 gh run watch --repo orozcoh/qr-stream
 ```
+
+A blank `dist_tag` (the input's default, so the field may be omitted) is safe
+here: the workflow infers the dist-tag from the version — `next` for a
+prerelease, `latest` for a stable release — and refuses a pre-release that
+asks for `latest`.
 
 When the dry run is green, dispatch again with `-f dry_run=false`. The job runs,
 in order: frozen install, branch/version/changelog check, `pnpm lint`,
@@ -217,17 +222,17 @@ until a maintainer approves it under **Staged Packages** on npmjs.com or with
 approve. The `--tag` is fixed when the version is staged, so `next` survives
 approval and `latest` does not move.
 
-For a release candidate, the inferred dist-tag is `next`. The equivalent
-manual dispatch uses the version already in `package.json`:
+For a release candidate, the inferred dist-tag is `next`, so the manual dispatch
+can pass a blank `dist_tag` and let the workflow infer it:
 
 ```bash
 VERSION=$(node -p "require('./package.json').version")
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version="$VERSION" -f dist_tag=next -f dry_run=true
+  -f version="$VERSION" -f dist_tag="" -f dry_run=true
 gh run watch --repo orozcoh/qr-stream
 # green dry run, then the real upload:
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
-  -f version="$VERSION" -f dist_tag=next -f dry_run=false
+  -f version="$VERSION" -f dist_tag="" -f dry_run=false
 ```
 
 Approve the staged candidate before installing it:

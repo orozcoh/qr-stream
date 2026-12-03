@@ -20,7 +20,7 @@ Related: [API reference](https://orozcoh.github.io/qr-stream/),
 
 | Import | What it gives you | Runtime |
 |---|---|---|
-| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | Node 22.13+, browser, worker |
+| `@orozcoh/qr-stream` | Writer, reader, gzip helpers, errors, limits, and types. | Node 22.13+, browser, worker |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Browser main thread (DOM, canvas, camera) |
 | `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | Node, browser, worker; no DOM |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the `ImageDecoder`-based GIF module source. | Browser main thread; needs `document` |

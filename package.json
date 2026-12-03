@@ -51,7 +51,16 @@
   "files": [
     "dist",
     "AGENTS.md",
-    "skills"
+    "skills",
+    "docs/*.md",
+    "examples/*.html",
+    "examples/src",
+    "examples/vite.config.ts",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "SUPPORT.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md"
   ],
   "scripts": {
     "test": "vitest run",

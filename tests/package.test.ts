@@ -57,10 +57,25 @@ describe('package metadata', () => {
     expect(pkg.scripts?.['typecheck:react18']).toBeTruthy();
   });
 
-  test('the published files are the built output plus agent docs', () => {
+  test('the published files are the built output plus consumer docs', () => {
     // `files` is the pack allowlist: shipping `src/` or `tests/` would leak
-    // sources and double the tarball. The agent guide and skill are deliberate.
-    expect(pkg.files).toEqual(['dist', 'AGENTS.md', 'skills']);
+    // sources and double the tarball. The consumer guides, the agent guide and
+    // skill, and the runnable examples are deliberate; generated API docs and
+    // internal planning notes stay out via the targeted globs.
+    expect(pkg.files).toEqual([
+      'dist',
+      'AGENTS.md',
+      'skills',
+      'docs/*.md',
+      'examples/*.html',
+      'examples/src',
+      'examples/vite.config.ts',
+      'CHANGELOG.md',
+      'SECURITY.md',
+      'SUPPORT.md',
+      'CONTRIBUTING.md',
+      'CODE_OF_CONDUCT.md',
+    ]);
     expect(pkg.files?.some((entry) => /^(src|tests|demo)\b/.test(entry))).toBe(false);
     expect(existsSync(join(root, 'AGENTS.md'))).toBe(true);
     expect(existsSync(join(root, 'skills/qr-stream/SKILL.md'))).toBe(true);

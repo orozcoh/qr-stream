@@ -1,7 +1,15 @@
 {
   "$schema": "https://typedoc.org/schema.json",
   "name": "@orozcoh/qr-stream",
-  "entryPoints": ["src/index.ts", "src/browser.ts", "src/qr.ts", "src/react/index.ts", "src/browser/decoders/zxing.ts"],
+  "entryPoints": [
+    "src/index.ts",
+    "src/browser.ts",
+    "src/qr.ts",
+    "src/react/index.ts",
+    "src/browser/decoders/zxing.ts",
+    "src/gif.ts",
+    "src/gif-export.ts"
+  ],
   "tsconfig": "tsconfig.json",
   "out": "docs/api",
   "excludeInternal": true,

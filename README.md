@@ -288,7 +288,7 @@ encodes ships none of them.
 
 | Import | What it gives you | Runtime |
 | --- | --- | --- |
-| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | Node 22.13+, browser, worker |
+| `@orozcoh/qr-stream` | Writer, reader, gzip helpers, errors, limits, and types. | Node 22.13+, browser, worker |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Browser main thread (DOM, canvas, camera) |
 | `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. | Node, browser, worker; no DOM |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Browser main thread; needs `document` and `ImageDecoder`/`createImageBitmap` |
@@ -943,10 +943,11 @@ The repo’s `main` ruleset requires a PR and the `verify` check, so
 
 ## Consuming the built package
 
-`dist/` ships ESM plus declarations whose relative imports are extensionless, so
-consumers should use `"moduleResolution": "bundler"` (the default for Vite,
-Next, and modern webpack). A Node16/NodeNext consumer will need to point at the
-sources or add the extensions itself.
+`dist/` is ESM-only output. Relative imports in the declarations include the
+`.js` extension, so `"moduleResolution": "bundler"` and NodeNext consumers both
+resolve them. CommonJS `require` is unsupported, and
+`attw --profile esm-only` checks the packed entry points, so a CJS leak fails
+the release gate rather than a consumer's build.
 
 All seven entry points are verified against the packed tarball by `publint` and
 `attw`, and a release smoke test installs the package into an empty project and
