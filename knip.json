@@ -20,7 +20,7 @@
         "examples/src/receiver.ts",
         "examples/src/hooks.tsx"
       ],
-      "ignore": ["tests/fixtures/v0.2/**", "scripts/release-dist-tag.d.mts"]
+      "ignore": ["tests/fixtures/v0.2/**", "scripts/release-dist-tag.d.mts", "scripts/release-head.d.mts"]
     }
   }
 }

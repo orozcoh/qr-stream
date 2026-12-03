@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.0-rc.7 — 2026-12-03
+
+**Validation candidate.** The wire format is unchanged and no public API moved.
+This RC closes the leads from the source-only pre-1.0 security review: camera
+teardown no longer delivers a frame that lost the race with `stop()`, and the
+signed release path can no longer tag a commit other than the one whose tarball
+was staged.
+
+### Camera teardown
+
+- `stop()`, `enabled: false`, and unmount now suppress a decoder result that was
+  already in flight. The controller drops the frame instead of calling
+  `onSymbol`, ignores a late decode failure, and makes `select`, `rescan`,
+  `cycle`, `onSymbol`, and `onError` inert. The decoder is disposed only once
+  that decode settles, so `dispose()` never overlaps `decode()`.
+- `useCameraReader` applies the same generation check to the controller's
+  `onSymbol` and `onError`, so a host-supplied decoder cannot deliver a symbol or
+  an error after the hook stopped.
+- The receiver example releases a camera that finishes opening after Stop was
+  pressed, instead of leaving it live with the Stop control disabled.
+
+### Release pipeline
+
+- The npm dist-tag is validated against npm's tag grammar and refused for any
+  control character, and it reaches the stage step as a step output rather than a
+  job-wide environment assignment.
+- `publish.yml` skips a run that was not dispatched from `main` and prints the
+  staged commit for the completion step.
+- `release:publish --resume` requires `--expect-head <sha>` and refuses any other
+  HEAD, so a tag and a GitHub release cannot name a later commit than the
+  published tarball. `release:signed` passes the dispatched run's commit
+  automatically, and a bound release no longer dispatches a deploy for a newer
+  `main`.
+
 ## 1.0.0-rc.6 — 2026-12-02
 
 **Validation candidate.** rc.5 froze the 1.0 API and behavior; this RC exists

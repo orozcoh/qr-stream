@@ -180,8 +180,14 @@ export function useCameraReader(options: UseCameraReaderOptions): UseCameraReade
       }
 
       controllerRef.current = controller;
-      controller.onSymbol((bytes) => symbolRef.current?.(bytes));
+      controller.onSymbol((bytes) => {
+        // The camera drops a frame that lost the race with stop(), and the hook
+        // must not depend on that alone: a host decoder can still resolve one.
+        if (generation !== generationRef.current) return;
+        symbolRef.current?.(bytes);
+      });
       controller.onError((failure) => {
+        if (generation !== generationRef.current) return;
         // A dead decoder cannot recover by itself. Release the controller so
         // the host's retry can open a fresh camera and decoder instead of
         // reusing a session that will never decode another frame.

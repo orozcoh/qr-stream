@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import { resolvePublishDistTag } from './release-dist-tag.mjs';
+import { assertStagedHead } from './release-head.mjs';
 
 const REPO = 'orozcoh/qr-stream';
 const PACKAGE = '@orozcoh/qr-stream';
@@ -41,6 +42,7 @@ const noSmoke = has('--no-smoke');
 const updateRelease = has('--update-release');
 const resume = has('--resume');
 const requestedTag = valueOf('--tag');
+const expectHead = valueOf('--expect-head');
 
 function fail(message) {
   console.error(`\n✖ ${message}`);
@@ -248,7 +250,54 @@ function sleep(seconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
 }
 
+/**
+ * The completion half of a signed release.
+ *
+ * `main` may have moved while the staged version awaited 2FA approval, and a
+ * plain `ensureCleanMain()` would happily let the tag and the GitHub release
+ * name a later commit than the one npm serves. Binding to the staged commit
+ * keeps that link verifiable; if `main` moved, the operator reruns from the
+ * staged commit instead of pulling.
+ */
+function ensureStagedHead(expected) {
+  const branch = capture('git', ['branch', '--show-current']).stdout;
+  if (branch !== 'main') fail(`must be on main (currently ${branch || 'detached'})`);
+  const status = capture('git', ['status', '--porcelain'], { trim: false }).stdout;
+  if (status) fail(`worktree has unexpected changes:\n${status}`);
+  capture('git', ['fetch', 'origin', '--tags']);
+  const head = capture('git', ['rev-parse', 'HEAD']).stdout;
+  try {
+    assertStagedHead(head, expected);
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+  const ancestor = capture('git', ['merge-base', '--is-ancestor', expected, 'origin/main'], { allowFail: true });
+  if (ancestor.status !== 0) {
+    fail(`staged commit ${expected.slice(0, 7)} is not on origin/main; refusing to tag it`);
+  }
+}
+
 function findDeployRun(sha) {
+  // Look the run up by commit: `gh run list --limit` only sees recent runs, and
+  // a signed release can be completed long after the staged commit deployed.
+  const bySha = capture(
+    'gh',
+    [
+      'api',
+      `/repos/${REPO}/actions/runs?head_sha=${sha}&per_page=20`,
+      '--jq',
+      '[.workflow_runs[] | select(.name == "deploy") | {databaseId: .id, headSha: .head_sha, status: .status, conclusion: .conclusion}]',
+    ],
+    { allowFail: true },
+  );
+  if (bySha.status === 0 && bySha.stdout) {
+    try {
+      const match = JSON.parse(bySha.stdout).find((item) => item.headSha === sha);
+      if (match) return match;
+    } catch {
+      // Fall through to the run list below.
+    }
+  }
   const runs = JSON.parse(
     capture('gh', [
       'run',
@@ -260,7 +309,7 @@ function findDeployRun(sha) {
       '--branch',
       'main',
       '--limit',
-      '10',
+      '100',
       '--json',
       'databaseId,headSha,status,conclusion',
     ]).stdout || '[]',
@@ -280,6 +329,13 @@ function checkDeploy(sha) {
     if (dry) {
       note(`dry run: would dispatch deploy.yml for ${sha.slice(0, 7)}`);
       return;
+    }
+    if (expectHead !== undefined) {
+      // Dispatching from main would deploy a newer commit than the one being
+      // tagged, so a bound release fails instead of deploying the wrong thing.
+      fail(
+        `no deploy run found for the staged commit ${sha.slice(0, 7)}; dispatch deploy.yml for that commit, or rerun with --skip-deploy-check`,
+      );
     }
     info('no push-triggered deploy run found; dispatching deploy from main');
     run('gh', ['workflow', 'run', 'deploy.yml', '--repo', REPO, '--ref', 'main']);
@@ -449,7 +505,10 @@ async function prepare(version) {
 async function publish() {
   requireGh();
   requireNpm();
-  ensureCleanMain();
+  // A resume must name the staged commit; an explicit --expect-head is honoured
+  // on any path. Otherwise the ordinary clean-main preflight applies.
+  if (resume || expectHead !== undefined) ensureStagedHead(expectHead);
+  else ensureCleanMain();
 
   const version = readVersion();
   const distTag = resolvePublishDistTag(version, requestedTag);
@@ -586,12 +645,14 @@ async function signed() {
     'dry_run=false',
   ]);
 
-  const runId = await waitForPublishRun(startedAt);
-  run('gh', ['run', 'watch', String(runId), '--repo', REPO, '--interval', '15', '--exit-status']);
+  const publishRun = await waitForPublishRun(startedAt);
+  run('gh', ['run', 'watch', String(publishRun.databaseId), '--repo', REPO, '--interval', '15', '--exit-status']);
 
   await waitForPublished(version);
 
-  const childArgs = ['release:publish', '--resume'];
+  // Carry the dispatched run's commit into the completion step: main may have
+  // moved while the staged version awaited approval.
+  const childArgs = ['release:publish', '--resume', '--expect-head', publishRun.headSha];
   if (yes) childArgs.push('--yes');
   if (noSmoke) childArgs.push('--no-smoke');
   if (skipDeploy) childArgs.push('--skip-deploy-check');
@@ -642,7 +703,7 @@ async function waitForPublishRun(startedAt) {
   const head = capture('git', ['rev-parse', 'HEAD']).stdout;
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const run = latestPublishRun(startedAt);
-    if (run !== null && run.headSha === head) return run.databaseId;
+    if (run !== null && run.headSha === head) return run;
     await sleep(5);
   }
   fail('the publish workflow did not start; check gh run list --workflow publish.yml');
@@ -660,7 +721,9 @@ async function waitForPublished(version) {
     await sleep(10);
   }
 
-  fail(`timed out waiting for ${PACKAGE}@${version}; approve it, then run: pnpm release:publish --resume`);
+  fail(
+    `timed out waiting for ${PACKAGE}@${version}; approve it, then run: pnpm release:publish --resume --expect-head <staged commit>`,
+  );
 }
 
 function help() {
@@ -678,6 +741,7 @@ Options:
   --no-smoke            skip the registry install smoke test
   --update-release      update an existing GitHub release
   --resume              continue when the tag or npm version already exists
+  --expect-head <sha>   bind a resumed release to the commit whose tarball was staged
   --tag <name>          npm dist-tag (blank = next for prereleases, latest for stable)
 
 Environment:

@@ -21,6 +21,12 @@ let camera: CameraController | null = null;
 let finishing = false;
 let completed = false;
 let downloadUrl: string | null = null;
+/**
+ * Bumped by every start and stop. A start that is still awaiting the decoder or
+ * the camera compares the value it captured and releases whatever it acquired
+ * late, so a Stop pressed mid-acquisition cannot leave a live camera behind.
+ */
+let generation = 0;
 
 function showError(cause: unknown): void {
   if (!cause) {
@@ -33,6 +39,7 @@ function showError(cause: unknown): void {
 }
 
 function stop(): void {
+  generation += 1;
   camera?.stop();
   camera = null;
   elements.startButton.disabled = false;
@@ -71,11 +78,21 @@ elements.startButton.addEventListener('click', () => {
   elements.startButton.disabled = true;
   elements.stopButton.disabled = false;
 
+  const myGeneration = ++generation;
+
   void (async () => {
     try {
       // Imported through `?url`, so the wasm asset is emitted on this origin.
       const decode = await createZXingDecoder({ wasmUrl: zxingUrl });
+      if (myGeneration !== generation) {
+        await decode.dispose?.();
+        return;
+      }
       const controller = await readQrStream({ video: elements.video, decode });
+      if (myGeneration !== generation || !elements.video.isConnected) {
+        controller.stop();
+        return;
+      }
       camera = controller;
       controller.onSymbol((bytes) => {
         reader.add(bytes);
@@ -88,6 +105,8 @@ elements.startButton.addEventListener('click', () => {
       });
       controller.onError(showError);
     } catch (cause) {
+      // A stop() or a newer start already won; the failure is not the host's.
+      if (myGeneration !== generation) return;
       showError(cause);
       stop();
     }
