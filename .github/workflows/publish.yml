@@ -5,8 +5,9 @@ name: publish
 # GitHub-hosted runner with `id-token: write` and lets npm attest the tarball.
 #
 # It publishes only: no tags, no GitHub release, no pushes. After a real run,
-# `pnpm release:publish --resume` on main creates the tag and release (it skips
-# the already-published npm step). Dry run is the default input.
+# `pnpm release:publish --resume --expect-head <sha>` on main creates the tag
+# and release (it skips the already-published npm step). Dry run is the default
+# input.
 
 on:
   workflow_dispatch:
@@ -38,6 +39,11 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Defense in depth only: this condition is part of the workflow file the
+    # dispatched ref supplies, so a branch copy can delete it. The durable
+    # control is the npm-release environment's deployment branch rule and its
+    # required reviewers.
+    if: github.ref == 'refs/heads/main'
     environment: npm-release
     timeout-minutes: 30
     permissions:
@@ -74,6 +80,7 @@ jobs:
       # pre-release can never reach latest from here either; a refusal stops
       # the job before any test or stage step runs.
       - name: Verify branch, version, and changelog
+        id: verify
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
           REQUESTED_DIST_TAG: ${{ inputs.dist_tag }}
@@ -97,8 +104,17 @@ jobs:
             const { resolvePublishDistTag } = await import("./scripts/release-dist-tag.mjs");
             console.log(resolvePublishDistTag(process.argv[1], process.argv[2]));
           ' "$version" "$REQUESTED_DIST_TAG")
-          echo "DIST_TAG=$dist_tag" >> "$GITHUB_ENV"
+          # The resolver rejects newlines and anything outside npm's tag
+          # grammar, and the heredoc form keeps the value on its own lines even
+          # if that ever changes. A step output scopes it to the stage step
+          # instead of the whole job environment.
+          {
+            echo 'dist_tag<<QRS_DIST_TAG'
+            printf '%s\n' "$dist_tag"
+            echo 'QRS_DIST_TAG'
+          } >> "$GITHUB_OUTPUT"
           echo "### Publishing @orozcoh/qr-stream@$version" >> "$GITHUB_STEP_SUMMARY"
+          echo "staged commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "dist-tag: \`${dist_tag}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Lint
@@ -126,6 +142,7 @@ jobs:
       - name: Stage on npm
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          DIST_TAG: ${{ steps.verify.outputs.dist_tag }}
         run: |
           set -euo pipefail
           args=(--provenance --access public --tag "$DIST_TAG")
@@ -159,10 +176,15 @@ jobs:
 
           ### Tag and GitHub release are not automated
 
-          Run this locally from `main` after approval:
+          Run this locally from `main` after approval, using the `staged commit`
+          printed above as `<sha>`:
 
           ```bash
           pnpm release:check
-          pnpm release:publish --resume   # skips npm (approved and live), tags, releases, smoke-tests
+          pnpm release:publish --resume --expect-head <sha>
           ```
+
+          `--expect-head` binds the tag to the commit whose tarball was staged.
+          If `main` moved while the version awaited approval, do not pull: the
+          tag must name the staged commit, not a later one.
           EOF

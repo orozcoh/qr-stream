@@ -449,3 +449,59 @@ test('omits optional camera options for a one-argument consumer', async () => {
   expect(Object.keys(options).sort()).toEqual(['decode', 'video']);
   view.unmount();
 });
+
+test('forwards a symbol while the camera is live', async () => {
+  let deliver: ((bytes: Uint8Array) => void) | null = null;
+  const controller = fakeController();
+  controller.onSymbol = (callback) => {
+    deliver = callback;
+  };
+  vi.mocked(readQrStream).mockResolvedValue(controller);
+  const onSymbol = vi.fn();
+  const view = renderHarness({ onSymbol });
+  await flush();
+
+  const bytes = new Uint8Array([1, 2, 3]);
+  act(() => deliver?.(bytes));
+
+  expect(onSymbol).toHaveBeenCalledTimes(1);
+  expect(onSymbol).toHaveBeenCalledWith(bytes);
+  view.unmount();
+});
+
+test('a symbol the controller delivers after stop does not reach the host', async () => {
+  let deliver: ((bytes: Uint8Array) => void) | null = null;
+  const controller = fakeController();
+  controller.onSymbol = (callback) => {
+    deliver = callback;
+  };
+  vi.mocked(readQrStream).mockResolvedValue(controller);
+  const onSymbol = vi.fn();
+  const view = renderHarness({ onSymbol });
+  await flush();
+
+  act(() => view.result.stop());
+  act(() => deliver?.(new Uint8Array([1, 2, 3])));
+
+  expect(onSymbol).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+test('an error the controller reports after stop does not reach the host', async () => {
+  let report: ((error: QrStreamError) => void) | null = null;
+  const controller = fakeController();
+  controller.onError = (callback) => {
+    report = callback;
+  };
+  vi.mocked(readQrStream).mockResolvedValue(controller);
+  const onError = vi.fn();
+  const view = renderHarness({ onError });
+  await flush();
+
+  act(() => view.result.stop());
+  act(() => report?.(new DecoderError('Decoding is not working.')));
+
+  expect(onError).not.toHaveBeenCalled();
+  expect(view.result.error).toBeNull();
+  view.unmount();
+});

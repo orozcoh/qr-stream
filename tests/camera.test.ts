@@ -391,3 +391,116 @@ describe('camera errors', () => {
     controller.stop();
   });
 });
+
+describe('camera stop suppresses late work', () => {
+  /** Lets a test drive one video frame at a time through decodeFrame(). */
+  function frameHarness(options: FakeCameraOptions = {}) {
+    const frame: { current: (() => void) | null } = { current: null };
+    const stub = stubCamera(options);
+    (
+      stub.video as unknown as { requestVideoFrameCallback: (callback: () => void) => number }
+    ).requestVideoFrameCallback = (callback) => {
+      frame.current = callback;
+      return 0;
+    };
+    return { ...stub, frame };
+  }
+
+  /** Let a settled decodeFrame() run its finally block and reschedule. */
+  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test('drops a decoder result that resolves after stop', async () => {
+    const { video, frame } = frameHarness();
+    const gate = deferred<Uint8Array | null>();
+    const onSymbol = vi.fn();
+    const controller = await readQrStream({ video, decode: { decode: () => gate.promise } });
+    controller.onSymbol(onSymbol);
+
+    frame.current?.();
+    controller.stop();
+    gate.resolve(new Uint8Array([1, 2, 3]));
+    await tick();
+
+    expect(onSymbol).not.toHaveBeenCalled();
+  });
+
+  test('disposes the decoder only after an in-flight decode settles', async () => {
+    const { video, frame } = frameHarness();
+    const gate = deferred<Uint8Array | null>();
+    const dispose = vi.fn();
+    const controller = await readQrStream({ video, decode: { decode: () => gate.promise, dispose } });
+
+    frame.current?.();
+    controller.stop();
+    expect(dispose).not.toHaveBeenCalled();
+
+    gate.resolve(null);
+    await tick();
+
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not report a decode failure that settles after stop', async () => {
+    const { video, frame } = frameHarness();
+    const gate = deferred<Uint8Array | null>();
+    const failure = new Error('wasm never loaded');
+    let calls = 0;
+    const decode = vi.fn(() => {
+      calls += 1;
+      // The 60th consecutive failure is the one the controller reports.
+      return calls > 59 ? gate.promise : Promise.reject(failure);
+    });
+    const controller = await readQrStream({ video, decode: { decode } });
+    const errors: QrStreamError[] = [];
+    controller.onError((error) => errors.push(error));
+
+    for (let index = 0; index < 59; index += 1) {
+      const callback = frame.current;
+      frame.current = null;
+      callback?.();
+      await tick();
+    }
+
+    frame.current?.();
+    controller.stop();
+    gate.reject(failure);
+    await tick();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('select after stop does not reopen the camera', async () => {
+    const { video, getUserMedia } = stubCamera();
+    const controller = await readQrStream({ video, decode: silentDecoder });
+
+    controller.stop();
+    await controller.select('cam-2');
+
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  test('rescan after stop does not reopen the camera', async () => {
+    const { video, getUserMedia } = stubCamera();
+    const controller = await readQrStream({ video, decode: silentDecoder });
+
+    controller.stop();
+    await controller.rescan();
+
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  test('cycle after stop does not reopen the camera', async () => {
+    const { video, getUserMedia } = stubCamera({
+      devices: [
+        { kind: 'videoinput', deviceId: 'cam-1', label: 'back one', groupId: 'g1' } as MediaDeviceInfo,
+        { kind: 'videoinput', deviceId: 'cam-2', label: 'back two', groupId: 'g2' } as MediaDeviceInfo,
+      ],
+    });
+    const controller = await readQrStream({ video, decode: silentDecoder });
+
+    controller.stop();
+    await controller.cycle();
+
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+});

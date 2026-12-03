@@ -908,7 +908,7 @@ gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
 gh run watch --repo orozcoh/qr-stream
 gh workflow run publish.yml --repo orozcoh/qr-stream --ref main \
   -f version="$VERSION" -f dist_tag=next -f dry_run=false
-pnpm release:publish --resume   # tag, GitHub release, smoke test
+pnpm release:publish --resume --expect-head <staged commit>   # tag, GitHub release, smoke test
 ```
 
 A local upload is the unsigned alternative, with no provenance attestation:
@@ -926,7 +926,10 @@ identity that a laptop does not have.
   and the bump pass `verify` in the same PR.
 - `release:publish` refuses if the version is already on npm, the tag points
   elsewhere, or the GitHub release exists; use `--resume` / `--update-release`
-  to recover.
+  to recover. `--resume` also requires `--expect-head <sha>` — the `staged
+  commit` printed by the publish run — so the tag can never name a later commit
+  than the published tarball. If `main` moved during approval, do not pull;
+  rerun from the staged commit.
 - `--dry-run` prints the actions without changing anything. `--yes` skips the
   confirmations. `--skip-checks` and `--skip-deploy-check` are escape hatches
   for a broken runner, not the normal path.
@@ -936,7 +939,7 @@ identity that a laptop does not have.
   before watching them.
 - `release:signed` waits for npm approval; the staged version is not
   installable until you approve it with 2FA. If the wait times out, approve it
-  and run `pnpm release:publish --resume`.
+  and run `pnpm release:publish --resume --expect-head <staged commit>`.
 - For a 2FA account, prefix the local publish with `NPM_OTP=123456`; add
   `--tag next` for an RC (`NPM_OTP=123456 pnpm release:publish --tag next --yes`).
 

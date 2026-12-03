@@ -145,8 +145,26 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
   let errorHandler: ((error: QrStreamError) => void) | null = null;
   let consecutiveFailures = 0;
   let reportedDecodeFailure = false;
+  /** stop() arrived while a decode was in flight; dispose once that decode settles. */
+  let disposeWhenIdle = false;
 
   const report = (error: QrStreamError): void => errorHandler?.(error);
+
+  /**
+   * Dispose the host decoder exactly once.
+   *
+   * `dispose` is typed as returning void, so a host decoder that returns a
+   * promise would otherwise reject unobserved.
+   */
+  const disposeDecoder = async (): Promise<void> => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      await options.decode.dispose?.();
+    } catch {
+      // A decoder teardown failure must not keep the camera alive.
+    }
+  };
 
   const baseConstraints = (): MediaTrackConstraints => ({ ...(options.videoConstraints ?? {}) });
 
@@ -220,6 +238,10 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
   const decodeFrame = async (): Promise<void> => {
     if (stopped || decoding) return;
     decoding = true;
+    // A stop() or a newer open() may win while the decoder is running. The
+    // frame was captured before that, so its result must be dropped rather
+    // than delivered to a host that has already torn the camera down.
+    const myGeneration = openGeneration;
     try {
       const width = video.videoWidth;
       const height = video.videoHeight;
@@ -234,6 +256,7 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
         context.drawImage(video, 0, 0, targetWidth, targetHeight);
         const image = context.getImageData(0, 0, targetWidth, targetHeight);
         const bytes = await options.decode.decode(image);
+        if (stopped || myGeneration !== openGeneration) return;
         if (bytes !== null) symbolHandler?.(bytes);
       }
       consecutiveFailures = 0;
@@ -252,6 +275,7 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
       }
     } finally {
       decoding = false;
+      if (disposeWhenIdle) void disposeDecoder();
     }
   };
 
@@ -275,6 +299,7 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
   };
 
   const select = async (id: string): Promise<void> => {
+    if (stopped) return;
     try {
       await openDevice(id);
     } catch (cause) {
@@ -296,14 +321,7 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
     for (const track of currentStream?.getTracks() ?? []) track.stop();
     stream = null;
     if (video) video.srcObject = null;
-    if (!disposed) {
-      disposed = true;
-      try {
-        await options.decode.dispose?.();
-      } catch {
-        // A decoder teardown failure must not mask the original error.
-      }
-    }
+    await disposeDecoder();
     throw toCameraError(error, 'The camera could not be opened.');
   }
 
@@ -321,14 +339,13 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
     active = null;
     video.srcObject = null;
     navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange);
-    if (!disposed) {
-      disposed = true;
-      try {
-        options.decode.dispose?.();
-      } catch {
-        // A decoder teardown failure must not keep the camera alive.
-      }
-    }
+    // Nothing may reach the host after teardown: a decode that was already in
+    // flight must not deliver a symbol, and a late failure must not be
+    // reported. The decoder itself is released once that decode settles.
+    symbolHandler = null;
+    errorHandler = null;
+    if (decoding) disposeWhenIdle = true;
+    else void disposeDecoder();
   };
 
   return {
@@ -338,6 +355,7 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
     select,
 
     async cycle(): Promise<void> {
+      if (stopped) return;
       const rear = tracks.filter((device) => device.facing !== 'user');
       const pool = rear.length > 1 ? rear : tracks;
       if (pool.length < 2) return;
@@ -361,6 +379,7 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
     },
 
     async rescan(): Promise<void> {
+      if (stopped) return;
       // Some Android builds only reveal secondary rear cameras once a stream
       // has actually been opened and enumerated again.
       try {
@@ -424,10 +443,12 @@ export async function readQrStream(options: ReadOptions): Promise<CameraControll
     },
 
     onSymbol(callback: (bytes: Uint8Array) => void): void {
+      if (stopped) return;
       symbolHandler = callback;
     },
 
     onError(callback: (error: QrStreamError) => void): void {
+      if (stopped) return;
       errorHandler = callback;
     },
   };

@@ -144,8 +144,9 @@ green gate, and neither creates a release note you have not written.
 ### 5a. CI publish — the provenance path
 
 `.github/workflows/publish.yml` is the only path that produces signed npm
-provenance. It is `workflow_dispatch` only, refuses any ref except `main`, and
-refuses a version that does not match both `package.json` and `CHANGELOG.md`.
+provenance. It is `workflow_dispatch` only, skips any run not dispatched from
+`main`, and refuses a version that does not match both `package.json` and
+`CHANGELOG.md`.
 
 One-time setup:
 
@@ -154,6 +155,13 @@ One-time setup:
   environment **`npm-release`**. The workflow targets the same GitHub
   environment; a mismatch fails the OIDC exchange. Keep `production` for the
   Cloudflare demo deploy; it is not the npm publish gate.
+- In the repository settings, restrict the **`npm-release`** environment to the
+  `main` branch (no tag patterns) and add yourself as a required reviewer. This
+  rule, not the workflow text, is what stops a branch copy of `publish.yml` from
+  keeping the OIDC identity and staging a package: a dispatched run executes the
+  workflow file from the ref you selected, so the main-ref check inside it can be
+  deleted. `production` needs the same branch restriction for the Cloudflare
+  credentials.
 - Leave **Allowed actions** at `npm stage publish` and keep `npm publish`
   unchecked. Entries created after September 3, 2026 default to stage-only; the
   workflow stages, and a maintainer approves with 2FA. Enabling `npm publish`
@@ -190,8 +198,9 @@ pnpm release:signed
 It reads the version from `package.json` (no version argument), infers `next`
 for a prerelease and `latest` for a stable version, and dispatches the workflow
 below. It waits for the stage, waits for the human 2FA approval, then runs
-`release:publish --resume` and marks the GitHub release. `--tag` overrides the
-inferred dist-tag; pre-release versions are refused on `latest`.
+`release:publish --resume --expect-head <staged commit>` and marks the GitHub
+release. `--tag` overrides the inferred dist-tag; pre-release versions are
+refused on `latest`.
 
 The manual workflow path:
 
@@ -270,8 +279,15 @@ approved, finish locally from the same commit:
 
 ```bash
 pnpm release:check
-pnpm release:publish --resume   # skips npm (approved and live), tags, releases, smoke-tests
+pnpm release:publish --resume --expect-head <staged commit>
 ```
+
+`--expect-head` takes the commit printed as `staged commit` in the publish run
+summary (or `gh run view <id> --json headSha -q .headSha`). It binds the tag and
+the GitHub release to the commit whose tarball npm serves: if `main` moved while
+the version awaited approval, **do not pull** — rerun from the staged commit.
+The script refuses any other HEAD, and never dispatches a deploy for a newer
+`main` on a bound release.
 
 `--resume` is what makes this safe: the script sees the version on npm, skips
 the upload, and still creates the annotated tag and the GitHub release. It still
@@ -309,7 +325,9 @@ What it does:
 
 Useful flags: `--yes` (skip confirmations), `NPM_OTP=123456` for a 2FA account
 (passed to npm as `--otp`), `--tag next` for a prerelease dist-tag, `--resume`
-after a partial publish, `--update-release` to refresh the notes.
+after a partial publish, `--expect-head <sha>` to bind a resumed release to the
+staged commit (required with `--resume`), `--update-release` to refresh the
+notes.
 
 A local publish is **unsigned**. There is no OIDC identity on a laptop, so
 `scripts/release.mjs` omits `--provenance` and prints
@@ -357,9 +375,9 @@ is harmless.
 ## 6. Tag and GitHub release
 
 `release:prepare` and a local `release:publish` create both, and after a CI
-publish `pnpm release:publish --resume` creates them, so normally there is
-nothing to do by hand. If a publish failed after the tag was pushed, finish it
-manually rather than re-tagging:
+publish `pnpm release:publish --resume --expect-head <staged commit>` creates
+them, so normally there is nothing to do by hand. If a publish failed after the
+tag was pushed, finish it manually rather than re-tagging:
 
 ```bash
 git tag -l v1.0.1                     # must point at HEAD
@@ -454,8 +472,11 @@ Do not reuse the rolled-back version number.
       --dry-run` printed the expected tag and version for an unsigned publish).
 - [ ] The publish was signed by `publish.yml` (provenance present) or is
       explicitly recorded as an unsigned local publish.
-- [ ] `pnpm release:publish --resume` created the tag and GitHub release after a
-      CI publish (it skips the already-uploaded npm step).
+- [ ] `pnpm release:publish --resume --expect-head <staged commit>` created the
+      tag and GitHub release after a CI publish (it skips the already-uploaded
+      npm step).
+- [ ] `git rev-parse 'v<version>^{commit}'` equals the `staged commit` from the
+      publish run and the commit in the npm provenance attestation.
 - [ ] For a pre-release, `npm view @orozcoh/qr-stream dist-tags` shows
       `next: <version>` and `latest` unchanged, and the GitHub release is marked
       pre-release rather than Latest.

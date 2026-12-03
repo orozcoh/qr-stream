@@ -165,6 +165,11 @@ feature; do not put secrets in it.
 - `stop()`, `enabled: false`, unmount, and a failed setup all stop every track,
   clear `video.srcObject`, and dispose the decoder. A late `getUserMedia` or
   decoder result that loses the race is released instead of installed.
+- After teardown the controller delivers nothing: a decode that was already in
+  flight when `stop()` ran is dropped rather than handed to `onSymbol`, a late
+  decode failure is not reported, and `select`, `rescan`, `cycle`, `onSymbol`,
+  and `onError` are inert. The decoder is disposed only once that in-flight
+  decode settles, so `dispose()` never overlaps `decode()`.
 - The video stream is never recorded and never uploaded. The browser's camera
   indicator remains the authoritative signal.
 - The only camera-related persistence is `localStorage['qr-stream:camera']`,
