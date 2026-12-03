@@ -4,6 +4,7 @@ import { QrStreamError } from '../src/core/errors';
 import { decodeMeta } from '../src/core/meta';
 import { readVarint } from '../src/core/meta';
 import { decodePacket } from '../src/core/packet';
+import { createQrStreamReader } from '../src/core/reader';
 import { MAX_INPUT_BYTES, MAX_WIRE_BYTES, PRESETS } from '../src/core/types';
 import { createQrStreamWriter } from '../src/core/writer';
 
@@ -122,6 +123,51 @@ describe('createQrStreamWriter', () => {
     for (let i = 0; i < writer.k; i += 1) expect(decoded[i]?.symbolIdx).toBe(i);
     for (let i = 0; i < 5; i += 1) expect(decoded[writer.k + i]?.symbolIdx).toBe(writer.k + i);
   });
+
+  test('repeats complete packets at symbol rollover and decodes a late join', async () => {
+    const input = noisy(900);
+    // The session id is pinned: with k = 2 the unfixed rollover repair can
+    // degenerate into a singleton that matches the block the wrapped header
+    // claims, and the bug only shows when both wrapped symbols are dense.
+    const writer = await createQrStreamWriter(input, {
+      filename: 'rollover.json',
+      preset: 'fast',
+      sessionId: 0x5151_ffff,
+    });
+    expect(writer.k).toBe(2);
+
+    // Emissions 0 through 0x10000 inclusive: the last distinct index (0xfffe),
+    // the first wrapped emission (0xffff), and the one after it (0x10000).
+    const gen = writer.packets();
+    const sourcePackets: Uint8Array[] = [];
+    const boundaryPackets: Uint8Array[] = [];
+    let emission = 0;
+    for await (const packet of gen) {
+      if (emission < 2) sourcePackets.push(packet);
+      if (emission >= 0xfffe) boundaryPackets.push(packet);
+      if (emission === 0x10000) break;
+      emission += 1;
+    }
+    // `break` already closed the generator; the explicit return states the
+    // close outright, with the completion value TS requires.
+    await gen.return(undefined);
+
+    // Rollover repeats complete packets: the wrapped emissions are byte-for-byte
+    // the first two source packets, header and payload alike.
+    const wrappedPackets = boundaryPackets.slice(1);
+    expect(wrappedPackets).toEqual(sourcePackets);
+
+    // A receiver that joins at the repeated cycle completes from it alone.
+    const reader = createQrStreamReader();
+    for (const bytes of wrappedPackets) expect(reader.add(bytes)).toBe('accepted');
+    const result = await reader.result();
+    expect(result?.data).toEqual(input);
+
+    // The header index wraps exactly at the field edge.
+    expect(decodePacket(boundaryPackets[0] as Uint8Array)?.symbolIdx).toBe(0xfffe);
+    expect(decodePacket(boundaryPackets[1] as Uint8Array)?.symbolIdx).toBe(0);
+    expect(decodePacket(boundaryPackets[2] as Uint8Array)?.symbolIdx).toBe(1);
+  }, 15000);
 
   test('every packet payload is exactly blockSize', async () => {
     const writer = await createQrStreamWriter(noisy(5000, 11), {

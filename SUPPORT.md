@@ -47,7 +47,7 @@ The same channel is available for a confidential code-of-conduct report; see
 
 ## Scope and expectations
 
-- The supported surface is the five published entry points and the demo PWA.
+- The supported surface is the seven published entry points and the demo PWA.
   A fork, a patched copy, or a custom decoder is your own responsibility.
 - Only the versions listed in [SECURITY.md](SECURITY.md) are supported.
 - Questions about a host application's architecture, bundler, or CSP are

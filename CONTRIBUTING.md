@@ -39,7 +39,7 @@ React 18 and jsdom.
 | `pnpm check:size` | Bundle-size budgets from `.size-limit.json`. |
 | `pnpm api:check` | API Extractor reports match `etc/*.api.md`. |
 | `pnpm deps:check` | Layer and dependency rules (dependency-cruiser). |
-| `pnpm docs:build` | TypeDoc for all five entry points. |
+| `pnpm docs:build` | TypeDoc for all seven entry points. |
 
 `pnpm test:e2e` needs the browser once: `pnpm exec playwright install --with-deps chromium`.
 CI runs it on one Node leg only; that is deliberate, not an oversight.
@@ -52,7 +52,7 @@ being caught in review.
 
 | Layer | May import | Constraint |
 | --- | --- | --- |
-| `src/core/` | `src/core/` only | DOM-free. It must run in Node 20 and in a worker. |
+| `src/core/` | `src/core/` only | DOM-free. It must run in Node 22.13+ and in a worker. |
 | `src/qr/` | `src/core/`, `src/qr/` | QR matrix encoding/decoding. No canvas, no DOM. |
 | `src/browser/` | `src/core/`, `src/qr/`, `src/browser/` | DOM and camera. No Node builtins. |
 | `src/react/` | any layer above plus `src/react/` | Components and hooks. No Node builtins. |
@@ -70,7 +70,7 @@ Additional invariants:
 
 ## Public API discipline
 
-The exported surface of the five entry points is a contract. It is checked by
+The exported surface of the seven entry points is a contract. It is checked by
 API Extractor and recorded in `etc/*.api.md`.
 
 - Adding an export or changing a signature requires `pnpm api:build` and a

@@ -288,7 +288,7 @@ encodes ships none of them.
 
 | Import | What it gives you | Runtime |
 | --- | --- | --- |
-| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | Node 22.13+, browser, worker |
+| `@orozcoh/qr-stream` | Writer, reader, gzip helpers, errors, limits, and types. | Node 22.13+, browser, worker |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Browser main thread (DOM, canvas, camera) |
 | `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`, `createQrStreamFrames`. | Node, browser, worker; no DOM |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the GIF module-art decoder. | Browser main thread; needs `document` and `ImageDecoder`/`createImageBitmap` |
@@ -337,20 +337,22 @@ in a worker so the page stays responsive.
 
 | Version | Status | React peer | Wire compatibility |
 | --- | --- | --- | --- |
-| `1.0.0-rc.5` | Final pre-release (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.4/rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.6` | Current validation candidate (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.5/rc.4/rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.5` | Previous pre-release | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.4/rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
 | `1.0.0-rc.4` | Previous pre-release | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
 | `1.0.0-rc.3` | Previous pre-release | `>=18` | Wire 1 only; same as rc.2, rc.1 and `0.2.0`. |
 | `1.0.0-rc.2` | Previous pre-release | `>=18` | Wire 1 only; same as rc.3, rc.1 and `0.2.0`. |
 | `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 wire 1 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
 
-`1.0.0-rc.5` is the final release candidate. It is published under the `next`
+`1.0.0-rc.6` is the current release candidate, published for consuming-app and
+device validation. It is published under the `next`
 dist-tag; `npm install @orozcoh/qr-stream` still resolves `latest` to `0.2.0`
 until `1.0.0` is published. The notes are the
-[`1.0.0-rc.5` changelog section](CHANGELOG.md#100-rc5--2026-11-30), and the
+[`1.0.0-rc.6` changelog section](CHANGELOG.md#100-rc6--2026-12-02), and the
 release procedure is in [docs/release.md](docs/release.md). The intermediate
 internal milestones never reached npm.
 
-`1.0.0-rc.5` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
+`1.0.0-rc.6` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
 compatibility described in [Limits](#limits): it is readable by a `0.2.0`
 receiver when the plaintext is at most 1 MiB, for encrypted and unencrypted
 transfers alike. A stream with `frameText` is wire 2 and requires rc.4 or newer.
@@ -943,10 +945,11 @@ The repo’s `main` ruleset requires a PR and the `verify` check, so
 
 ## Consuming the built package
 
-`dist/` ships ESM plus declarations whose relative imports are extensionless, so
-consumers should use `"moduleResolution": "bundler"` (the default for Vite,
-Next, and modern webpack). A Node16/NodeNext consumer will need to point at the
-sources or add the extensions itself.
+`dist/` is ESM-only output. Relative imports in the declarations include the
+`.js` extension, so `"moduleResolution": "bundler"` and NodeNext consumers both
+resolve them. CommonJS `require` is unsupported, and
+`attw --profile esm-only` checks the packed entry points, so a CJS leak fails
+the release gate rather than a consumer's build.
 
 All seven entry points are verified against the packed tarball by `publint` and
 `attw`, and a release smoke test installs the package into an empty project and
@@ -967,9 +970,10 @@ subpath exports are checked statically against the tarball.
   `writer.payloadBytes` the full assembled payload including metadata and, when
   encrypted, the GCM tag.
 - **Limits only tighten.** `limits.maxWireBytes` and `limits.maxInputBytes` on
-  the writer, and `limits.maxWireBytes` / `limits.maxDecodedBytes` on the
-  reader, may lower a default but never raise it. A limit that is not a positive
-  integer at or below the hard ceiling is rejected with `INVALID_ARGUMENT`.
+  the writer, `limits.maxWireBytes` / `limits.maxDecodedBytes` on the reader,
+  and the standalone `gunzip` helper's `maxBytes` argument may lower a default
+  but never raise it. A limit that is not a positive integer at or below the
+  hard ceiling is rejected with `INVALID_ARGUMENT`.
 - **0.2 interop:** a no-text 1.0 stream is wire 1 and keeps the encryption
   format, so a 0.2 receiver reads it for plaintext up to 1 MiB, encrypted or
   not — 0.2 still enforces its 1 MiB plaintext cap on encrypted input. A stream

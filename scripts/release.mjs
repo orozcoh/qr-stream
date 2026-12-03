@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
+import { resolvePublishDistTag } from './release-dist-tag.mjs';
 
 const REPO = 'orozcoh/qr-stream';
 const PACKAGE = '@orozcoh/qr-stream';
@@ -39,7 +40,7 @@ const skipDeploy = has('--skip-deploy-check');
 const noSmoke = has('--no-smoke');
 const updateRelease = has('--update-release');
 const resume = has('--resume');
-const distTag = valueOf('--tag') ?? 'latest';
+const requestedTag = valueOf('--tag');
 
 function fail(message) {
   console.error(`\n✖ ${message}`);
@@ -451,6 +452,7 @@ async function publish() {
   ensureCleanMain();
 
   const version = readVersion();
+  const distTag = resolvePublishDistTag(version, requestedTag);
   const notes = changelogSection(version);
   const tag = `v${version}`;
   const head = capture('git', ['rev-parse', 'HEAD']).stdout;
@@ -475,6 +477,8 @@ async function publish() {
     run('pnpm', ['test']);
     run('pnpm', ['typecheck']);
   }
+
+  note(`dist-tag: ${distTag}`);
 
   if (dry) {
     const provenance = provenanceState();
@@ -546,10 +550,7 @@ async function signed() {
   }
 
   const inferredTag = version.includes('-') ? 'next' : 'latest';
-  const publishTag = valueOf('--tag') ?? inferredTag;
-  if (version.includes('-') && publishTag === 'latest') {
-    fail('pre-release versions must use next, not latest');
-  }
+  const publishTag = resolvePublishDistTag(version, requestedTag);
   if (publishTag !== inferredTag) {
     note(`dist-tag: ${publishTag} (inferred ${inferredTag})`);
   } else {
@@ -677,7 +678,7 @@ Options:
   --no-smoke            skip the registry install smoke test
   --update-release      update an existing GitHub release
   --resume              continue when the tag or npm version already exists
-  --tag <name>          npm dist-tag (signed defaults: next for -rc, else latest)
+  --tag <name>          npm dist-tag (blank = next for prereleases, latest for stable)
 
 Environment:
   NPM_OTP               passed to npm publish as --otp when set

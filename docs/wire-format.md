@@ -27,8 +27,10 @@ header, so every offset shifts by `n + 1`.
 | 16+N | 4 | `crc32` | u32 | IEEE 802.3 over every byte before the CRC: the header and payload, plus the text and NUL on wire 2. |
 
 `symbolIdx` is sent as `n % 65535`, so an unbounded stream still fits the field.
-By the time it wraps, the transfer has long since completed; a wrapped symbol is
-simply a duplicate the reader ignores.
+The header index and the fountain payload are both generated from that wrapped
+index, so a rollover repeats complete valid packets: the full cycle recurs every
+65,535 emissions. Existing receivers deduplicate them, and a late receiver can
+start from any repeated cycle.
 
 A frame is rejected unless the magic matches at its layout's offset, the total
 length is exactly `headerOffset + HEADER_SIZE + payloadLen + 4`,

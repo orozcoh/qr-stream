@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { gunzip, gzipIfSmaller } from '../src/core/compress';
 import { PayloadTooLargeError } from '../src/core/errors';
+import { MAX_DECODED_BYTES } from '../src/core/types';
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
@@ -55,6 +56,16 @@ describe('gzipIfSmaller', () => {
     const out = await gunzip(member, 1024 * 1024);
     expect(out.length).toBe(zeros.length);
   });
+
+  test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, MAX_DECODED_BYTES + 1])(
+    'rejects an invalid gunzip budget (%s) before parsing',
+    async (value) => {
+      await expect(gunzip(utf8('not gzip'), value)).rejects.toMatchObject({
+        code: 'INVALID_ARGUMENT',
+        details: { name: 'maxDecodedBytes', value, ceiling: MAX_DECODED_BYTES },
+      });
+    },
+  );
 
   test('compression reports an unsupported runtime', async () => {
     vi.stubGlobal('CompressionStream', undefined);

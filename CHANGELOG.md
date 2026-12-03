@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.0.0-rc.6 — 2026-12-02
+
+**Validation candidate.** rc.5 froze the 1.0 API and behavior; this RC exists
+so the consuming app and real devices can validate the hardening below before
+`1.0.0` ships. It is published under the `next` dist-tag — `latest` stays on
+`0.2.0` — and the wire format is unchanged.
+
+### Rollover correctness
+
+- The writer now generates each packet's fountain payload from its transmitted
+  (wrapped) `symbolIdx`, so a rollover repeats complete valid packets: the full
+  cycle recurs every 65,535 emissions. Previously the header wrapped while the
+  payload kept advancing, so the packet sent at rollover claimed an earlier
+  index while carrying different symbol data. Existing receivers deduplicate
+  the repeats, and a receiver that joins late can start from any repeated
+  cycle.
+
+### Decoded-budget enforcement
+
+- The standalone `gunzip(bytes, maxBytes?)` helper now validates its budget
+  before parsing, with the same tighten-only ceiling as the reader's
+  `maxDecodedBytes`: a value that is not a positive integer at or below
+  `MAX_DECODED_BYTES` fails with `INVALID_ARGUMENT` and
+  `details: { name, value, ceiling }`. The streaming abort at the cap is
+  unchanged.
+
+### Safe prerelease tags
+
+- Every publish path — `pnpm release:publish`, `pnpm release:signed`, and the
+  publish workflow — now shares one dist-tag policy: a prerelease infers
+  `next`, a stable release infers `latest`, and a prerelease explicitly
+  targeting `latest` is refused. A release candidate can no longer move the
+  stable channel by accident.
+
+### Complete installed docs
+
+- The npm tarball now ships the consumer guides (`docs/*.md`), the runnable
+  examples (`examples/*.html`, `examples/src`, `examples/vite.config.ts`),
+  and the support pages (this changelog, `SECURITY.md`, `SUPPORT.md`,
+  `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`). Every relative link in packed
+  Markdown is verified against the tarball; generated API docs, internal
+  planning notes, and example build output stay out.
+
+### Seven-entry API reference
+
+- The generated TypeDoc reference covers all seven entry points: the root,
+  `/browser`, `/qr`, `/react`, `/browser/zxing`, `/gif`, and `/gif-export`.
+  The root-entry docs no longer advertise internal packet or crypto helpers,
+  and the import guidance states the ESM-only output checked by
+  `attw --profile esm-only`.
+
 ## 1.0.0-rc.5 — 2026-11-30
 
 **Final release candidate.** This is the 1.0 API and behavior freeze. The wire

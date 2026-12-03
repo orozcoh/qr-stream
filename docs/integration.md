@@ -20,7 +20,7 @@ Related: [API reference](https://orozcoh.github.io/qr-stream/),
 
 | Import | What it gives you | Runtime |
 |---|---|---|
-| `@orozcoh/qr-stream` | Writer, reader, packet codec, crypto, errors, limits. | Node 22.13+, browser, worker |
+| `@orozcoh/qr-stream` | Writer, reader, gzip helpers, errors, limits, and types. | Node 22.13+, browser, worker |
 | `@orozcoh/qr-stream/browser` | `renderQrStream`, `readQrStream`, camera controller. | Browser main thread (DOM, canvas, camera) |
 | `@orozcoh/qr-stream/qr` | `packetToMatrix`, `qrCapacity`, `matrixToRGBA`, `matrixToArtRGBA`. | Node, browser, worker; no DOM |
 | `@orozcoh/qr-stream/gif` | `createGifArt`, the `ImageDecoder`-based GIF module source. | Browser main thread; needs `document` |
@@ -522,6 +522,12 @@ const writer = await createQrStreamWriter(bytes, {
 
 Reader limits are initial configuration for one reader instance; they are not a
 per-frame setting.
+
+The standalone `gunzip` helper exported from the root entry obeys the same
+tighten-only ceiling: its `maxBytes` argument defaults to `MAX_DECODED_BYTES`
+and a value that is not a positive integer at or below it is rejected with
+`INVALID_ARGUMENT` before any bytes are parsed. A gzip bomb handed straight to
+the helper is capped exactly as the reader would cap it.
 
 ### 0.2 compatibility
 

@@ -41,6 +41,17 @@ function resolveLimit(name: string, value: number | undefined, fallback: number,
 }
 
 /**
+ * Validate a decompressed-output budget, filling in the hard default. Shared by
+ * the reader's resolved limits and the public `gunzip` helper so both enforce
+ * the same tighten-only ceiling.
+ *
+ * @internal
+ */
+export function resolveDecodedLimit(value?: number): number {
+  return resolveLimit('maxDecodedBytes', value, MAX_DECODED_BYTES, MAX_DECODED_BYTES);
+}
+
+/**
  * Validate the sender's budgets, filling in the hard defaults.
  *
  * @internal
@@ -60,6 +71,6 @@ export function resolveTransferLimits(limits: TransferLimits = {}): ResolvedTran
 export function resolveReaderLimits(limits: ReaderLimits = {}): ResolvedReaderLimits {
   return {
     maxWireBytes: resolveLimit('maxWireBytes', limits.maxWireBytes, MAX_WIRE_BYTES, MAX_WIRE_BYTES),
-    maxDecodedBytes: resolveLimit('maxDecodedBytes', limits.maxDecodedBytes, MAX_DECODED_BYTES, MAX_DECODED_BYTES),
+    maxDecodedBytes: resolveDecodedLimit(limits.maxDecodedBytes),
   };
 }

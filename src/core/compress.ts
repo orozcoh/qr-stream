@@ -1,5 +1,5 @@
 import { PayloadTooLargeError, QrStreamError } from './errors.js';
-import { MAX_DECODED_BYTES } from './types.js';
+import { resolveDecodedLimit } from './limits.js';
 
 function unsupportedRuntime(feature: string): QrStreamError {
   return new QrStreamError('UNSUPPORTED_RUNTIME', `${feature} is not available in this browser`, {
@@ -40,13 +40,19 @@ export async function gzipIfSmaller(bytes: Uint8Array): Promise<{ data: Uint8Arr
 /**
  * Decompress with a hard output budget.
  *
+ * `maxBytes` defaults to `MAX_DECODED_BYTES` and, like the reader's
+ * `maxDecodedBytes`, may only tighten that ceiling: a value that is not a
+ * positive integer at or below `MAX_DECODED_BYTES` is rejected with
+ * `INVALID_ARGUMENT` before any bytes are parsed.
+ *
  * A peer controls the gzip payload, so the limit has to be enforced while the
  * stream is read. Buffering the whole member first and checking its length
  * afterwards lets a few kilobytes of deflate expand to gigabytes before the
  * check runs. Cancelling the reader at the cap keeps peak allocation at
  * `maxBytes` plus one chunk.
  */
-export async function gunzip(bytes: Uint8Array, maxBytes = MAX_DECODED_BYTES): Promise<Uint8Array> {
+export async function gunzip(bytes: Uint8Array, maxBytes?: number): Promise<Uint8Array> {
+  const budget = resolveDecodedLimit(maxBytes);
   if (typeof DecompressionStream === 'undefined') throw unsupportedRuntime('DecompressionStream');
 
   let stream: ReadableStream<Uint8Array>;
@@ -72,9 +78,9 @@ export async function gunzip(bytes: Uint8Array, maxBytes = MAX_DECODED_BYTES): P
       const { value, done } = read;
       if (done) break;
       total += value.byteLength;
-      if (total > maxBytes) {
+      if (total > budget) {
         await reader.cancel().catch(() => undefined);
-        throw new PayloadTooLargeError('decoded', total, maxBytes);
+        throw new PayloadTooLargeError('decoded', total, budget);
       }
       chunks.push(value);
     }
