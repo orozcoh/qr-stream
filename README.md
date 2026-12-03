@@ -967,9 +967,10 @@ subpath exports are checked statically against the tarball.
   `writer.payloadBytes` the full assembled payload including metadata and, when
   encrypted, the GCM tag.
 - **Limits only tighten.** `limits.maxWireBytes` and `limits.maxInputBytes` on
-  the writer, and `limits.maxWireBytes` / `limits.maxDecodedBytes` on the
-  reader, may lower a default but never raise it. A limit that is not a positive
-  integer at or below the hard ceiling is rejected with `INVALID_ARGUMENT`.
+  the writer, `limits.maxWireBytes` / `limits.maxDecodedBytes` on the reader,
+  and the standalone `gunzip` helper's `maxBytes` argument may lower a default
+  but never raise it. A limit that is not a positive integer at or below the
+  hard ceiling is rejected with `INVALID_ARGUMENT`.
 - **0.2 interop:** a no-text 1.0 stream is wire 1 and keeps the encryption
   format, so a 0.2 receiver reads it for plaintext up to 1 MiB, encrypted or
   not — 0.2 still enforces its 1 MiB plaintext cap on encrypted input. A stream
