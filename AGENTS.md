@@ -156,10 +156,10 @@ again.
 - **One file per transfer.** No resume, history, chat, or two-way stream.
 - **`BarcodeDetector` cannot carry this stream.** Packets are binary; use
   `zxing-wasm` (or a decoder with raw bytes).
-- **Version compatibility.** `1.0.0-rc.5` reads wire 1 and wire 2. Wire 1 (no
-  `frameText`) is shared with rc.4, rc.3, rc.2, rc.1, and `0.2.0`; wire 2 requires
-  rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update both
-  devices.
+- **Version compatibility.** `1.0.0-rc.6` reads wire 1 and wire 2. Wire 1 (no
+  `frameText`) is shared with rc.5, rc.4, rc.3, rc.2, rc.1, and `0.2.0`; wire 2
+  requires rc.4 or newer. `0.1.x` encrypted streams are incompatible. Update
+  both devices.
 
 ## Errors
 

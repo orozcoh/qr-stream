@@ -14,15 +14,15 @@ what is explicitly out of scope, lives in
 
 | Version | Supported | Notes |
 | --- | --- | --- |
-| `1.0.0-rc.5` | Final pre-release, will receive fixes once published | Will be published under the `next` dist-tag. `npm view @orozcoh/qr-stream version` still reports `0.2.0` for `latest` until the final `1.0.0` publish. |
+| `1.0.0-rc.6` | Current validation candidate, will receive fixes once published | Will be published under the `next` dist-tag. `npm view @orozcoh/qr-stream version` still reports `0.2.0` for `latest` until the final `1.0.0` publish. |
 | `0.2.x` | Yes, until `1.0.0` ships | The registry's current `latest`. Receives security fixes until `1.0.0` is published, then becomes unsupported. |
-| `0.3.0` | Never published | An internal milestone that never reached npm; use `1.0.0-rc.5` instead. |
-| `0.1.x` and older | No | Unsupported; upgrade to `0.2.x` today, or to `1.0.0-rc.5` for the final release candidate. |
+| `0.3.0` | Never published | An internal milestone that never reached npm; use `1.0.0-rc.6` instead. |
+| `0.1.x` and older | No | Unsupported; upgrade to `0.2.x` today, or to `1.0.0-rc.6` for the current validation candidate. |
 
-Only the newest patch of a supported line receives fixes. **`1.0.0-rc.5` is the
-final pre-release, and `0.2.x` is still the registry's `latest`; `0.2.x`
-receives security fixes now, and the RC will too once it is published, until the
-final `1.0.0`.** Wire 1 is unchanged between `0.2` and `1.0`, so a no-text
+Only the newest patch of a supported line receives fixes. **`1.0.0-rc.6` is the
+current pre-release validation candidate, and `0.2.x` is still the registry's
+`latest`; `0.2.x` receives security fixes now, and the RC will too once it is
+published, until the final `1.0.0`.** Wire 1 is unchanged between `0.2` and `1.0`, so a no-text
 upgrade is a package change rather than a protocol migration for plaintext
 payloads up to 1 MiB. Wire 2 adds the opt-in public frame text and requires a
 rc.4 or newer receiver. See [Version compatibility](README.md#version-compatibility).

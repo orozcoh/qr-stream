@@ -337,20 +337,22 @@ in a worker so the page stays responsive.
 
 | Version | Status | React peer | Wire compatibility |
 | --- | --- | --- | --- |
-| `1.0.0-rc.5` | Final pre-release (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.4/rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.6` | Current validation candidate (`next`; not `latest`) | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.5/rc.4/rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
+| `1.0.0-rc.5` | Previous pre-release | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.4/rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
 | `1.0.0-rc.4` | Previous pre-release | `>=18` | Wire 1 (no frame text) and wire 2 (with frame text). Wire 1 interops with rc.3/rc.2/rc.1/`0.2.0`; wire 2 requires rc.4 or newer. |
 | `1.0.0-rc.3` | Previous pre-release | `>=18` | Wire 1 only; same as rc.2, rc.1 and `0.2.0`. |
 | `1.0.0-rc.2` | Previous pre-release | `>=18` | Wire 1 only; same as rc.3, rc.1 and `0.2.0`. |
 | `0.2.0` | Registry `latest` until `1.0.0` ships | `>=19` | Reads 1.0 wire 1 plaintext ≤1 MiB; encrypted streams are not readable by `0.1.x`. |
 
-`1.0.0-rc.5` is the final release candidate. It is published under the `next`
+`1.0.0-rc.6` is the current release candidate, published for consuming-app and
+device validation. It is published under the `next`
 dist-tag; `npm install @orozcoh/qr-stream` still resolves `latest` to `0.2.0`
 until `1.0.0` is published. The notes are the
-[`1.0.0-rc.5` changelog section](CHANGELOG.md#100-rc5--2026-11-30), and the
+[`1.0.0-rc.6` changelog section](CHANGELOG.md#100-rc6--2026-12-02), and the
 release procedure is in [docs/release.md](docs/release.md). The intermediate
 internal milestones never reached npm.
 
-`1.0.0-rc.5` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
+`1.0.0-rc.6` reads wire 1 and wire 2. A no-text stream is wire 1 and keeps the
 compatibility described in [Limits](#limits): it is readable by a `0.2.0`
 receiver when the plaintext is at most 1 MiB, for encrypted and unencrypted
 transfers alike. A stream with `frameText` is wire 2 and requires rc.4 or newer.
