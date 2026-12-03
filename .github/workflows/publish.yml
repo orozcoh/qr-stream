@@ -16,9 +16,9 @@ on:
         required: false
         type: string
       dist_tag:
-        description: 'npm dist-tag'
+        description: 'blank = next for prereleases, latest for stable'
         required: false
-        default: latest
+        default: ''
         type: string
       dry_run:
         description: 'Pack and run npm stage publish --dry-run without uploading'
@@ -29,9 +29,10 @@ on:
 permissions:
   contents: read
 
-# Never let two publishes race, and never cancel one halfway through.
+# Never let two publishes race, and never cancel one halfway through. A single
+# group covers every dispatch: the dist-tag no longer varies per run.
 concurrency:
-  group: publish-${{ inputs.dist_tag }}
+  group: publish
   cancel-in-progress: false
 
 jobs:
@@ -68,11 +69,14 @@ jobs:
 
       # Publish the commit that is actually on main, and only the version that
       # package.json and the changelog already describe. A mismatch is a
-      # mistake in the dispatch, not something to reconcile here.
+      # mistake in the dispatch, not something to reconcile here. The dist-tag
+      # is resolved by the same shared policy as the local commands, so a
+      # pre-release can never reach latest from here either; a refusal stops
+      # the job before any test or stage step runs.
       - name: Verify branch, version, and changelog
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
-          DIST_TAG: ${{ inputs.dist_tag }}
+          REQUESTED_DIST_TAG: ${{ inputs.dist_tag }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
@@ -89,8 +93,13 @@ jobs:
             echo "::error::CHANGELOG.md has no '## $version' section"
             exit 1
           fi
+          dist_tag=$(node --input-type=module -e '
+            const { resolvePublishDistTag } = await import("./scripts/release-dist-tag.mjs");
+            console.log(resolvePublishDistTag(process.argv[1], process.argv[2]));
+          ' "$version" "$REQUESTED_DIST_TAG")
+          echo "DIST_TAG=$dist_tag" >> "$GITHUB_ENV"
           echo "### Publishing @orozcoh/qr-stream@$version" >> "$GITHUB_STEP_SUMMARY"
-          echo "dist-tag: \`${DIST_TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "dist-tag: \`${dist_tag}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Lint
         run: pnpm lint
@@ -116,7 +125,6 @@ jobs:
       # publish directly: `npm publish` fails with "OIDC permission denied".
       - name: Stage on npm
         env:
-          DIST_TAG: ${{ inputs.dist_tag }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
