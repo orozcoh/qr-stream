@@ -205,14 +205,18 @@ export async function createQrStreamWriter(data: Uint8Array, options: WriterOpti
     encrypted: hasKey,
     async *packets() {
       for (let symbolIdx = 0; ; symbolIdx += 1) {
+        // Both the header and the fountain payload must come from the same
+        // wrapped index, so a rollover repeats a complete earlier packet
+        // instead of pairing a reused header index with a fresh repair.
+        const transmittedIdx = symbolIdx % 0xffff;
         yield encodePacket({
           version: wireVersion,
           flags,
           sessionId,
-          symbolIdx: symbolIdx % 0xffff,
+          symbolIdx: transmittedIdx,
           k,
           blockSize,
-          payload: encodeSymbol(blocks, sessionId, symbolIdx),
+          payload: encodeSymbol(blocks, sessionId, transmittedIdx),
           ...(hasText ? { frameText: textBytes } : {}),
         });
       }
